@@ -1,12 +1,20 @@
-# Atendimentos
+# Triagem · Missão Reino
 
-Página para preencher as fichas de atendimento por setor: Triagem, Medicina, Fisioterapia, Odontologia e Psicologia. A página fica no GitHub Pages e as fichas ficam num CSV dentro de um repositório **privado** do GitHub.
+Página para preencher, no celular, as duas fichas da Missão Reino:
+
+- **Triagem geral** (Medicina, Fisioterapia, Psicologia)
+- **Anamnese odontológica** (Odontologia)
+
+Os campos e seções são os mesmos do papel (estão em `formularios.js`). Tudo é opcional, menos o nome. A página fica no GitHub Pages e cada tipo de ficha fica num CSV dentro de um repositório **privado** do GitHub: `triagem-geral.csv` e `anamnese-odontologica.csv`.
+
+A ficha ganha um número do dia (recomeça em 1 a cada dia e não repete entre os dois tipos). Na aba **Fila**, cada área vê quem está esperando e marca **Atender**. A triagem geral entra na fila das áreas marcadas em "Atendimento"; a odontológica entra sempre na fila da Odontologia.
 
 ## Como as partes se ligam
 
 - **A página** (`index.html`, `estilo.css`, `app.js`, `config.js`, `tema.js`) é o que a equipe abre no celular. Pede a senha da equipe.
 - **O script** (`apps-script/Codigo.gs`) roda no Google Apps Script. Ele confere a senha e lê e grava o CSV pela API do GitHub. O token do GitHub fica só nele.
-- **O CSV** (`atendimentos.csv`) fica no repositório privado de dados. Cada salvamento vira um commit, então dá para ver o histórico de tudo.
+- **Os CSVs** ficam no repositório privado de dados. Cada salvamento vira um commit, então dá para ver o histórico de tudo. Se um campo for adicionado em `formularios.js`, a coluna aparece sozinha no CSV.
+- **Os formulários** (`formularios.js`): para mudar um campo ou seção, é só editar esse arquivo.
 
 Por que dois repositórios: as fichas têm dados de saúde e não podem ficar num repositório público. O GitHub Pages de graça só publica repositório público, então a página fica num repositório público e os dados ficam em outro, privado.
 
@@ -14,9 +22,9 @@ Enquanto o `config.js` estiver sem endereço, a página funciona em **modo demon
 
 ## Parte 1 — Repositório dos dados e token (uns 5 minutos)
 
-1. Crie um repositório **privado**, por exemplo `atendimento-med-dados`. Pode marcar "Add a README" para ele não ficar vazio.
+1. Crie um repositório **privado**, por exemplo `TriagemApp-dados`. Pode marcar "Add a README" para ele não ficar vazio.
 2. Crie o token: no GitHub, **foto → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-   - **Repository access:** Only select repositories → escolha só o `atendimento-med-dados`.
+   - **Repository access:** Only select repositories → escolha só o `TriagemApp-dados`.
    - **Permissions → Repository permissions → Contents:** Read and write.
    - **Expiration:** escolha uma data depois do evento.
    - Gere e copie o token (começa com `github_pat_`). Ele só aparece uma vez.
@@ -35,10 +43,10 @@ Esse token só consegue mexer nos arquivos desse repositório. Mesmo que vaze, n
      |---|---|
      | `SENHA` | a senha da equipe |
      | `GITHUB_TOKEN` | o token da Parte 1 |
-     | `GITHUB_REPO` | `Igor-Ferraz7/atendimento-med-dados` |
+     | `GITHUB_REPO` | `Igor-Ferraz7/TriagemApp-dados` |
 
-     Opcionais: `GITHUB_ARQUIVO` (padrão `atendimentos.csv`) e `GITHUB_RAMO` (padrão `main`).
-4. No editor, escolha a função **configurar** e clique em **Executar**. Autorize com a sua conta (se aparecer "O Google não verificou este app": **Avançado → Acessar**). No registro deve aparecer "Criei atendimentos.csv…". Confira no repositório de dados: o arquivo está lá, só com o cabeçalho.
+     Opcionais: `GITHUB_PASTA` (pasta dos CSVs; padrão a raiz) e `GITHUB_RAMO` (padrão `main`).
+4. No editor, escolha a função **configurar** e clique em **Executar**. Autorize com a sua conta (se aparecer "O Google não verificou este app": **Avançado → Acessar**). No registro deve aparecer "Tudo certo". Os dois CSVs são criados no primeiro salvamento de cada tipo de ficha.
 5. **Implantar → Nova implantação → App da Web**. Executar como: **Eu**. Quem pode acessar: **Qualquer pessoa**. Copie o URL (termina em `/exec`).
 6. Cole esse URL no `config.js` deste repositório:
 
@@ -52,18 +60,15 @@ Se mudar o `Codigo.gs` depois: **Implantar → Gerenciar implantações → láp
 
 ## Parte 3 — GitHub Pages
 
-No repositório da página: **Settings → Pages → Branch: main, pasta / (root) → Save**. Em um ou dois minutos o endereço aparece: `https://igor-ferraz7.github.io/atendimento-med/`.
+No repositório da página: **Settings → Pages → Branch: main, pasta / (root) → Save**. Em um ou dois minutos o endereço aparece: `https://igor-ferraz7.github.io/TriagemApp/`.
 
 ## Como a equipe usa
 
-- **Entrada:** **+ Nova ficha** → nome, idade (ou nascimento), sexo, telefone → marca os setores por onde a pessoa vai passar → Salvar. A ficha ganha um número, que recomeça em 1 a cada dia.
-- **Cada setor:** escolhe o seu setor nos botões. Aparece a **fila** (por ordem de chegada) e, abaixo, quem já foi **atendido**. Terminou: **Atender**. Tocou errado: toque em **Atendido** e confirme para devolver à fila.
-- **Triagem:** abre a ficha e preenche pressão, batimentos, glicemia, temperatura, saturação, peso e altura. Ao preencher os sinais, a situação da triagem muda sozinha para "Atendido" (dá para voltar no seletor). O IMC é calculado.
-- **Anotações:** cada setor tem o seu campo na ficha.
-- Valores fora do normal aparecem em **vermelho** na lista: PA de 14 ou mais (ou abaixo de 9), glicemia de 200 ou mais (ou abaixo de 70), temperatura de 37,8 ou mais, saturação abaixo de 94. É só um destaque visual, não substitui a avaliação.
+- **Nova ficha:** toque em **Triagem geral** ou **Anamnese odontológica** e preencha o que quiser. Só o nome é obrigatório. Opções marcadas por engano: toque de novo para desmarcar.
+- **Triagem geral:** em **Atendimento**, marque MED, FISIO e/ou PSICO. A pessoa entra na fila dessas áreas.
+- **Fichas:** lista de todas as fichas por dia, com busca por nome, número ou telefone. Toque para abrir, completar ou corrigir.
+- **Fila:** escolha a área. Aparece quem está esperando (por ordem de número) e quem já foi atendido. **Atender** dá baixa; tocar em **Atendido** devolve para a fila.
 - A lista se atualiza sozinha a cada 20 segundos.
-- As visões por setor e "Na fila" mostram só as fichas de **hoje**. "Todos" mostra tudo, separado por dia.
-- **Baixar planilha** gera um CSV com ponto e vírgula, que o Excel em português abre direto.
 
 ## Segurança
 
@@ -78,4 +83,4 @@ No repositório da página: **Settings → Pages → Branch: main, pasta / (root
 node testes/servidor-teste.js
 ```
 
-Abre a página em `http://localhost:8080` com o script de verdade rodando sobre um GitHub de mentira. Senha: `teste123`. O CSV gravado aparece em `testes/saida.csv`.
+Abre a página em `http://localhost:8080` com o script de verdade rodando sobre um GitHub de mentira. Senha: `teste123`. Os CSVs gravados aparecem em `testes/saida-*.csv`.

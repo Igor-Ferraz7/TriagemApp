@@ -3,104 +3,73 @@
 
   const API = ((window.ATENDIMENTO_CONFIG && window.ATENDIMENTO_CONFIG.urlScript) || '').trim();
   const DEMO = !API;
-
-  // Mesma lista do Apps Script (COLUNAS em Codigo.gs). A ordem é a do CSV.
-  const SETORES = [
-    { id: 'triagem', nome: 'Triagem', curto: 'Triagem' },
-    { id: 'medicina', nome: 'Medicina', curto: 'Medicina' },
-    { id: 'fisioterapia', nome: 'Fisioterapia', curto: 'Fisio' },
-    { id: 'odontologia', nome: 'Odontologia', curto: 'Odonto' },
-    { id: 'psicologia', nome: 'Psicologia', curto: 'Psico' }
-  ];
-  const SETOR = Object.fromEntries(SETORES.map((s) => [s.id, s]));
-  const CAMPOS_TEXTO = ['nome', 'nascimento', 'idade', 'sexo', 'telefone', 'bairro', 'queixa',
-    'pa', 'fc', 'glicemia', 'temperatura', 'saturacao', 'peso', 'altura', 'observacoes'];
-  const VITAIS = ['pa', 'fc', 'glicemia', 'temperatura', 'saturacao', 'peso', 'altura'];
-  const COLUNAS = ['id', 'numero', 'criado_em', 'atualizado_em', 'nome', 'nascimento', 'idade', 'sexo', 'telefone', 'bairro',
-    'queixa', 'pa', 'fc', 'glicemia', 'temperatura', 'saturacao', 'peso', 'altura', 'triagem', 'triagem_hora']
-    .concat(...SETORES.slice(1).map((s) => [s.id, s.id + '_hora', s.id + '_obs']), ['observacoes']);
-  const EDITAVEIS = COLUNAS.filter((c) => !['id', 'numero', 'criado_em', 'atualizado_em'].includes(c) && !c.endsWith('_hora'));
+  const FORMS = window.FORMULARIOS;
+  const TIPOS = Object.keys(FORMS);
+  const NOME_TIPO = { geral: 'Triagem geral', odonto: 'Odontológica' };
+  // Todas as áreas que têm fila, das duas fichas.
+  const AREAS = [];
+  TIPOS.forEach((t) => FORMS[t].setores.forEach((s) => AREAS.push(Object.assign({ tipo: t }, s))));
+  const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
   const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
   const el = (id) => document.getElementById(id);
   const lista = el('lista');
   const dialogo = el('dialogo-ficha');
-  const form = el('form-ficha');
+  const corpo = el('corpo-ficha');
 
-  let fichas = [];
-  let filtro = lerLocal('atend-filtro') || 'todos';
+  let fichas = [];             // [{ tipo, id, numero, criado_em, ...campos }]
+  let aba = lerLocal('triagem-aba') || 'fichas';
+  let area = lerLocal('triagem-area') || 'medicina';
   let busca = '';
-  let senha = lerLocal('atend-senha') || '';
-  let aberta = null;          // ficha aberta na janela (null = nova)
-  let triagemTocada = false;  // a pessoa mexeu na situação da triagem nesta janela
+  let senha = lerLocal('triagem-senha') || '';
   let carregou = false;
+  let aberta = null;           // ficha aberta (null = nova)
+  let tipoAberto = 'geral';
+  let valores = {};            // o que está na janela agora
+  let inicial = '{}';          // como a janela abriu, para saber se algo foi digitado
 
-  // ---------- Utilidades ----------
+  // ---------- utilidades ----------
 
   function lerLocal(c) { try { return localStorage.getItem(c); } catch (e) { return null; } }
   function gravarLocal(c, v) { try { if (v === null) localStorage.removeItem(c); else localStorage.setItem(c, v); } catch (e) { /* segue */ } }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function semAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-  function doisDig(n) { return String(n).padStart(2, '0'); }
-  function hojeISO() { const d = new Date(); return d.getFullYear() + '-' + doisDig(d.getMonth() + 1) + '-' + doisDig(d.getDate()); }
-  function agora() { const d = new Date(); return hojeISO() + ' ' + doisDig(d.getHours()) + ':' + doisDig(d.getMinutes()); }
-  function diaDe(f) { return String(f.criado_em || '').slice(0, 10); }
-  function horaDe(f) { return String(f.criado_em || '').slice(11, 16); }
-  function num(v) { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; }
+  function d2(n) { return String(n).padStart(2, '0'); }
+  function hojeISO() { const d = new Date(); return d.getFullYear() + '-' + d2(d.getMonth() + 1) + '-' + d2(d.getDate()); }
+  function agora() { const d = new Date(); return hojeISO() + ' ' + d2(d.getHours()) + ':' + d2(d.getMinutes()); }
+  const diaDe = (f) => String(f.criado_em || '').slice(0, 10);
+  const horaDe = (f) => String(f.criado_em || '').slice(11, 16);
+  const deHoje = (f) => diaDe(f) === hojeISO();
   function nomeDia(iso) {
     const [a, m, d] = iso.split('-').map(Number);
-    const data = new Date(a, m - 1, d);
     const base = d + ' de ' + MESES[m - 1];
-    if (iso === hojeISO()) return 'Hoje · ' + base;
-    return DIAS[data.getDay()] + ', ' + base;
+    return iso === hojeISO() ? 'Hoje · ' + base : DIAS[new Date(a, m - 1, d).getDay()] + ', ' + base;
   }
-
-  let tempoToast;
+  let tToast;
   function toast(msg) {
     const t = el('toast');
     t.textContent = msg;
     t.classList.add('ver');
-    clearTimeout(tempoToast);
-    tempoToast = setTimeout(() => t.classList.remove('ver'), 2600);
+    clearTimeout(tToast);
+    tToast = setTimeout(() => t.classList.remove('ver'), 2800);
+  }
+  // Janela de confirmação da própria página (o confirm do navegador é feio no celular).
+  function confirmar(texto, sim) {
+    return new Promise((ok) => {
+      const d = el('dialogo-confirma');
+      el('texto-confirma').textContent = texto;
+      el('confirma-sim').textContent = sim || 'Sim';
+      const fim = (v) => { d.close(); el('confirma-sim').onclick = el('confirma-nao').onclick = null; ok(v); };
+      el('confirma-sim').onclick = () => fim(true);
+      el('confirma-nao').onclick = () => fim(false);
+      d.oncancel = (ev) => { ev.preventDefault(); fim(false); };
+      d.showModal();
+    });
   }
 
-  function idadeDe(f) {
-    if (f.nascimento) {
-      const [a, m, d] = f.nascimento.split('-').map(Number);
-      if (a) {
-        const h = new Date();
-        let i = h.getFullYear() - a;
-        if (h.getMonth() + 1 < m || (h.getMonth() + 1 === m && h.getDate() < d)) i--;
-        if (i >= 0 && i < 130) return i;
-      }
-    }
-    const i = num(f.idade);
-    return i === null ? null : Math.round(i);
-  }
+  // ---------- comunicação ----------
 
-  // Sinais fora do normal ficam em vermelho na lista (só um alerta visual, não é diagnóstico).
-  function sistolica(pa) {
-    const n = num(String(pa || '').split(/[x/]/i)[0]);
-    if (n === null) return null;
-    return n < 30 ? n * 10 : n;
-  }
-  function vitaisResumo(f) {
-    const partes = [];
-    const s = sistolica(f.pa);
-    if (f.pa) partes.push({ t: 'PA ' + f.pa, alerta: s !== null && (s >= 140 || s < 90) });
-    const g = num(f.glicemia);
-    if (g !== null) partes.push({ t: 'Glic ' + g, alerta: g >= 200 || g < 70 });
-    const tp = num(f.temperatura);
-    if (tp !== null) partes.push({ t: String(f.temperatura).replace('.', ',') + '°', alerta: tp >= 37.8 });
-    const sat = num(f.saturacao);
-    if (sat !== null) partes.push({ t: 'Sat ' + sat + '%', alerta: sat < 94 });
-    return partes;
-  }
-
-  // ---------- Comunicação ----------
-
-  // Uma conversa por vez com o script: assim a resposta mais nova sempre traz o estado mais novo.
   let fila = Promise.resolve();
   function enviar(acao, dados) {
     const p = fila.then(() => enviarAgora(acao, dados));
@@ -112,23 +81,27 @@
     // Sem cabeçalho de JSON de propósito: o Google Apps Script recusa a checagem prévia que o navegador faria.
     const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ acao: acao, senha: senha }, dados)) });
     const j = await r.json();
-    if (!j.ok && j.erro === 'senha') sair('A senha mudou ou expirou. Entre de novo.');
+    if (!j.ok && j.erro === 'senha' && acao !== 'entrar') sair('A senha mudou. Entre de novo.');
     return j;
   }
-
   const ERROS = {
     senha: 'Senha incorreta.',
     bloqueado: 'Muitas tentativas erradas. Espere 15 minutos.',
     nao_encontrada: 'Essa ficha não existe mais. A lista foi atualizada.',
     nome: 'Preencha o nome.',
-    config: 'O script não está configurado (token ou repositório do GitHub).',
-    github: 'O GitHub não respondeu. Tente de novo em instantes.',
+    config: 'O script não está configurado (senha, token ou repositório).',
+    github: 'O GitHub não respondeu. Tente de novo.',
     ocupado: 'Muita gente salvando ao mesmo tempo. Tente de novo.'
   };
   const msgErro = (j) => ERROS[j && j.erro] || ('Não deu certo' + (j && j.detalhe ? ': ' + j.detalhe : '.'));
 
   function receber(j) {
-    if (j && Array.isArray(j.fichas)) { fichas = j.fichas; carregou = true; desenhar(); }
+    if (!j || !j.fichas) return;
+    const todas = [];
+    TIPOS.forEach((t) => (j.fichas[t] || []).forEach((f) => todas.push(Object.assign({ tipo: t }, f))));
+    fichas = todas;
+    carregou = true;
+    desenhar();
   }
 
   let atualizando = false;
@@ -148,54 +121,46 @@
     }
   }
 
-  // ---------- Entrar e sair ----------
+  // ---------- entrar e sair ----------
 
   function mostrarApp() {
     el('tela-entrar').hidden = true;
     el('tela-app').hidden = false;
     el('aviso-demo').hidden = !DEMO;
+    desenhar();
     atualizar();
   }
   function sair(msg) {
     senha = '';
-    gravarLocal('atend-senha', null);
+    gravarLocal('triagem-senha', null);
     fichas = [];
     if (dialogo.open) dialogo.close();
     el('tela-app').hidden = true;
     el('tela-entrar').hidden = false;
     el('erro-entrar').textContent = msg || '';
     el('senha').value = '';
-    el('senha').focus();
   }
   el('form-entrar').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const botao = el('botao-entrar');
+    const b = el('botao-entrar');
     senha = el('senha').value;
-    botao.disabled = true;
-    botao.textContent = 'Entrando…';
+    b.disabled = true; b.textContent = 'Entrando…';
     el('erro-entrar').textContent = '';
     try {
       const j = await enviarAgora('listar');
-      if (j.ok) {
-        gravarLocal('atend-senha', senha);
-        receber(j);
-        mostrarApp();
-      } else {
-        el('erro-entrar').textContent = msgErro(j);
-      }
+      if (j.ok) { gravarLocal('triagem-senha', senha); receber(j); mostrarApp(); }
+      else el('erro-entrar').textContent = msgErro(j);
     } catch (e) {
       el('erro-entrar').textContent = 'Sem conexão. Confira a internet.';
     } finally {
-      botao.disabled = false;
-      botao.textContent = 'Entrar';
+      b.disabled = false; b.textContent = 'Entrar';
     }
   });
-  el('sair').addEventListener('click', () => { if (confirm('Sair deste aparelho? Vai precisar da senha para entrar de novo.')) sair(); });
+  el('sair').addEventListener('click', async () => {
+    if (await confirmar('Sair deste aparelho? Vai precisar da senha para entrar de novo.', 'Sair')) sair();
+  });
 
-  // ---------- Lista ----------
-
-  function deHoje(f) { return diaDe(f) === hojeISO(); }
-  function naFila(f) { return SETORES.some((s) => f[s.id] === 'aguardando'); }
+  // ---------- lista de fichas e fila ----------
 
   function passaBusca(f) {
     if (!busca) return true;
@@ -206,298 +171,320 @@
     return semAcento(f.nome).includes(b);
   }
 
-  function desenharFiltros() {
-    const hoje = fichas.filter(deHoje);
-    const contaFila = (id) => hoje.filter((f) => f[id] === 'aguardando').length;
-    const ops = [{ id: 'todos', nome: 'Todos', n: 0 }, { id: 'fila', nome: 'Na fila', n: hoje.filter(naFila).length }]
-      .concat(SETORES.map((s) => ({ id: s.id, nome: s.curto, n: contaFila(s.id) })));
-    el('filtros').innerHTML = ops.map((o) =>
-      `<button type="button" class="filtro" data-filtro="${o.id}" aria-pressed="${o.id === filtro}">${esc(o.nome)}${o.n ? ` <span class="filtro-n">${o.n}</span>` : ''}</button>`
-    ).join('');
-  }
-
-  function etiquetas(f) {
-    return SETORES.filter((s) => f[s.id]).map((s) => {
-      const feito = f[s.id] === 'atendido';
-      return `<span class="etiqueta ${feito ? 'feito' : 'fila'}${s.id === filtro ? ' atual' : ''}">${esc(s.curto)}${feito ? ' ✓' : ''}</span>`;
+  function etiquetasFila(f) {
+    return FORMS[f.tipo].setores.filter((s) => f['fila_' + s.id]).map((s) => {
+      const st = f['fila_' + s.id];
+      const cls = st === 'atendido' ? 'feito' : st === 'faltou' ? '' : 'fila';
+      return `<span class="etiqueta ${cls}">${esc(s.nome)}${st === 'atendido' ? ' ✓' : st === 'faltou' ? ' · faltou' : ''}</span>`;
     }).join('');
   }
 
-  function linha(f) {
-    const idade = idadeDe(f);
-    const det = [];
-    if (idade !== null) det.push(idade + (idade === 1 ? ' ano' : ' anos'));
-    if (f.sexo) det.push(f.sexo);
-    const vit = vitaisResumo(f).map((v) => v.alerta ? `<span class="alerta-vital">${esc(v.t)}</span>` : esc(v.t));
-    const detalhe = det.map(esc).concat(vit).join(' · ');
-    const setor = SETOR[filtro];
-    let acao = '';
-    let concluida = false;
-    if (setor) {
-      const st = f[setor.id];
-      concluida = st === 'atendido';
-      acao = st === 'atendido'
-        ? `<button type="button" class="voce" data-marcar="${esc(f.id)}" data-status="aguardando">Atendido</button>`
-        : `<button type="button" class="quero" data-marcar="${esc(f.id)}" data-status="atendido">Atender</button>`;
-    } else {
-      concluida = !naFila(f) && SETORES.some((s) => f[s.id]);
-    }
-    return `<div class="linha${concluida ? ' concluida' : ''}">
+  function linhaFicha(f, acao) {
+    const det = [NOME_TIPO[f.tipo]];
+    if (f.idade) det.push(esc(f.idade) + ' anos');
+    if (f.pa_max) det.push('PA ' + esc(f.pa_max) + 'x' + esc(f.pa_min || '?'));
+    const tags = etiquetasFila(f);
+    return `<div class="linha">
       <div class="data"><b>${esc(f.numero)}</b><small>${esc(horaDe(f))}</small></div>
-      <div class="info" role="button" tabindex="0" data-abrir="${esc(f.id)}" aria-label="Abrir ficha de ${esc(f.nome)}">
+      <div class="info" role="button" tabindex="0" data-abrir="${esc(f.tipo)}|${esc(f.id)}" aria-label="Abrir ficha de ${esc(f.nome)}">
         <div class="titulo">${esc(f.nome || 'Sem nome')}</div>
-        ${detalhe ? `<div class="detalhe">${detalhe}</div>` : ''}
-        ${f.queixa && setor ? `<div class="detalhe">${esc(f.queixa)}</div>` : ''}
-        <div class="etiquetas">${etiquetas(f)}</div>
+        <div class="detalhe">${det.join(' · ')}</div>
+        ${tags ? `<div class="etiquetas">${tags}</div>` : ''}
       </div>
       ${acao ? `<div class="acao">${acao}</div>` : ''}
     </div>`;
   }
+  const bloco = (titulo, itens, fnLinha) => `<section class="semana"><h2 class="semana-titulo">${titulo}</h2>${itens.map(fnLinha).join('')}</section>`;
 
-  function bloco(titulo, itens) {
-    return `<section class="semana"><h2 class="semana-titulo">${titulo}</h2>${itens.map(linha).join('')}</section>`;
+  function desenharAbas() {
+    document.querySelectorAll('[data-aba]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
+    el('filtros').hidden = aba !== 'fila';
+    if (aba === 'fila') {
+      const hoje = fichas.filter(deHoje);
+      el('filtros').innerHTML = AREAS.map((a) => {
+        const n = hoje.filter((f) => f['fila_' + a.id] === 'aguardando').length;
+        return `<button type="button" class="filtro" data-area="${a.id}" aria-pressed="${a.id === area}">${esc(a.nome)}${n ? ` <span class="filtro-n">${n}</span>` : ''}</button>`;
+      }).join('');
+    }
   }
 
   function desenhar() {
-    desenharFiltros();
-    const setor = SETOR[filtro];
+    desenharAbas();
     const hoje = fichas.filter(deHoje);
     let html = '';
-
-    if (setor) {
-      const doSetor = hoje.filter((f) => f[setor.id]);
-      const espera = doSetor.filter((f) => f[setor.id] === 'aguardando').sort((a, b) => a.numero - b.numero);
-      const feitos = doSetor.filter((f) => f[setor.id] === 'atendido')
-        .sort((a, b) => String(b[setor.id + '_hora']).localeCompare(String(a[setor.id + '_hora'])));
-      el('contagem').textContent = `${setor.nome}: ${feitos.length} de ${doSetor.length} atendidos`;
-      el('fila').textContent = espera.length ? `${espera.length} na fila` : '';
-      el('barra').style.width = doSetor.length ? (feitos.length / doSetor.length * 100) + '%' : '0';
-      const e = espera.filter(passaBusca), fe = feitos.filter(passaBusca);
-      if (e.length) html += bloco(`Na fila · ${e.length}`, e);
-      if (fe.length) html += bloco(`Atendidos · ${fe.length}`, fe);
-      if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : `Ninguém marcado para ${esc(setor.nome)} hoje.`}</p>`;
-    } else {
-      let total = 0, feitos = 0;
-      hoje.forEach((f) => SETORES.forEach((s) => { if (f[s.id]) { total++; if (f[s.id] === 'atendido') feitos++; } }));
-      el('contagem').textContent = `${hoje.length} ${hoje.length === 1 ? 'ficha' : 'fichas'} hoje · ${feitos} de ${total} atendimentos`;
-      const nf = hoje.filter(naFila).length;
-      el('fila').textContent = nf ? `${nf} na fila` : '';
-      el('barra').style.width = total ? (feitos / total * 100) + '%' : '0';
-
-      let base = filtro === 'fila' ? hoje.filter(naFila) : fichas.slice();
-      base = base.filter(passaBusca);
-      if (filtro === 'fila') base.sort((a, b) => a.numero - b.numero);
-      else base.sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)) || b.numero - a.numero);
+    if (aba === 'fichas') {
+      const g = hoje.filter((f) => f.tipo === 'geral').length, o = hoje.length - g;
+      el('contagem').textContent = `${hoje.length} ${hoje.length === 1 ? 'ficha' : 'fichas'} hoje · ${g} triagem geral · ${o} odontológica`;
+      el('fila-n').textContent = '';
+      el('progresso').querySelector('.barra').hidden = true;
+      const base = fichas.filter(passaBusca).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)) || b.numero - a.numero);
       const dias = [];
       base.forEach((f) => {
         const d = diaDe(f);
-        let g = dias.find((x) => x.d === d);
-        if (!g) { g = { d: d, itens: [] }; dias.push(g); }
-        g.itens.push(f);
+        let grupo = dias.find((x) => x.d === d);
+        if (!grupo) { grupo = { d: d, itens: [] }; dias.push(grupo); }
+        grupo.itens.push(f);
       });
-      html = dias.map((g) => bloco(esc(nomeDia(g.d)) + ` · ${g.itens.length}`, g.itens)).join('');
-      if (!html) {
-        html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : filtro === 'fila' ? 'Ninguém na fila agora.' : (carregou ? 'Nenhuma ficha ainda. Toque em + Nova ficha.' : 'Carregando…')}</p>`;
-      }
+      html = dias.map((gr) => bloco(esc(nomeDia(gr.d)) + ' · ' + gr.itens.length, gr.itens, (f) => linhaFicha(f))).join('');
+      if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : carregou ? 'Nenhuma ficha ainda. Escolha o tipo em Nova ficha.' : 'Carregando…'}</p>`;
+    } else {
+      const a = AREA[area] ? area : AREAS[0].id;
+      const k = 'fila_' + a;
+      const daArea = hoje.filter((f) => f[k]);
+      const espera = daArea.filter((f) => f[k] === 'aguardando').sort((x, y) => x.numero - y.numero);
+      const feitos = daArea.filter((f) => f[k] === 'atendido').sort((x, y) => String(y[k + '_hora']).localeCompare(String(x[k + '_hora'])));
+      el('contagem').textContent = `${AREA[a].nome}: ${feitos.length} de ${daArea.length} atendidos`;
+      el('fila-n').textContent = espera.length ? `${espera.length} na fila` : '';
+      el('progresso').querySelector('.barra').hidden = false;
+      el('barra').style.width = daArea.length ? (feitos.length / daArea.length * 100) + '%' : '0';
+      const e = espera.filter(passaBusca), fe = feitos.filter(passaBusca);
+      if (e.length) html += bloco('Na fila · ' + e.length, e, (f) => linhaFicha(f, `<button type="button" class="quero" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|atendido">Atender</button>`));
+      if (fe.length) html += bloco('Atendidos · ' + fe.length, fe, (f) => linhaFicha(f, `<button type="button" class="voce" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|aguardando">Atendido</button>`));
+      if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : 'Ninguém na fila de ' + esc(AREA[a].nome) + ' hoje.'}</p>`;
     }
     lista.innerHTML = html;
   }
 
-  el('filtros').addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-filtro]');
+  document.querySelector('.abas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-aba]');
     if (!b) return;
-    filtro = b.dataset.filtro;
-    gravarLocal('atend-filtro', filtro);
-    desenhar();
+    aba = b.dataset.aba; gravarLocal('triagem-aba', aba); desenhar();
+  });
+  el('filtros').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-area]');
+    if (!b) return;
+    area = b.dataset.area; gravarLocal('triagem-area', area); desenhar();
   });
   el('busca').addEventListener('input', (ev) => { busca = ev.target.value; desenhar(); });
   el('atualizar').addEventListener('click', () => atualizar(true));
+  document.querySelector('.novas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-nova]');
+    if (b) abrir(b.dataset.nova, null);
+  });
 
+  const achar = (tipo, id) => fichas.find((f) => f.tipo === tipo && f.id === id);
   lista.addEventListener('click', (ev) => {
     const m = ev.target.closest('[data-marcar]');
-    if (m) { marcar(m.dataset.marcar, filtro, m.dataset.status, m); return; }
+    if (m) { const [t, id, a, st] = m.dataset.marcar.split('|'); marcar(t, id, a, st); return; }
     const a = ev.target.closest('[data-abrir]');
-    if (a) abrir(fichas.find((f) => f.id === a.dataset.abrir));
+    if (a) { const [t, id] = a.dataset.abrir.split('|'); abrir(t, achar(t, id)); }
   });
   lista.addEventListener('keydown', (ev) => {
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-abrir]')) {
       ev.preventDefault();
-      abrir(fichas.find((f) => f.id === ev.target.dataset.abrir));
+      const [t, id] = ev.target.dataset.abrir.split('|');
+      abrir(t, achar(t, id));
     }
   });
 
-  async function marcar(id, setor, status, botao) {
-    const f = fichas.find((x) => x.id === id);
-    if (!f || !SETOR[setor]) return;
-    if (status === 'aguardando' && !confirm(`Devolver ${f.nome} para a fila de ${SETOR[setor].nome}?`)) return;
-    const antes = { st: f[setor], hora: f[setor + '_hora'] };
-    // Muda na tela na hora; se o script recusar, volta.
-    f[setor] = status;
-    f[setor + '_hora'] = status === 'atendido' ? agora().slice(11) : '';
+  async function marcar(tipo, id, a, status) {
+    const f = achar(tipo, id);
+    if (!f) return;
+    if (status === 'aguardando' && !(await confirmar(`Devolver ${f.nome} para a fila de ${AREA[a].nome}?`, 'Devolver'))) return;
+    const k = 'fila_' + a, antes = [f[k], f[k + '_hora']];
+    f[k] = status; f[k + '_hora'] = status === 'atendido' ? agora().slice(11) : '';
     desenhar();
-    if (botao) botao.disabled = true;
     try {
-      const j = await enviar('marcar', { id: id, setor: setor, status: status });
-      if (j.ok) {
-        receber(j);
-        if (status === 'atendido') toast(`${f.numero} · ${f.nome}: atendido em ${SETOR[setor].nome}`);
-      } else {
-        f[setor] = antes.st; f[setor + '_hora'] = antes.hora;
-        receber(j); desenhar();
-        toast(msgErro(j));
-      }
+      const j = await enviar('marcar', { tipo: tipo, id: id, setor: a, status: status });
+      if (j.ok) { receber(j); if (status === 'atendido') toast(`Nº ${f.numero} · ${f.nome}: atendido em ${AREA[a].nome}`); }
+      else { f[k] = antes[0]; f[k + '_hora'] = antes[1]; receber(j); desenhar(); toast(msgErro(j)); }
     } catch (e) {
-      f[setor] = antes.st; f[setor + '_hora'] = antes.hora;
-      desenhar();
-      toast('Não salvou: sem conexão.');
+      f[k] = antes[0]; f[k + '_hora'] = antes[1]; desenhar(); toast('Não salvou: sem conexão.');
     }
   }
 
-  // ---------- Ficha ----------
+  // ---------- formulário (montado a partir de formularios.js) ----------
 
-  function desenharSetoresEscolha(valores) {
-    el('f-setores').innerHTML = SETORES.map((s) => `
-      <label class="setor-op"><input type="checkbox" value="${s.id}" ${valores[s.id] ? 'checked' : ''}>
-        ${esc(s.nome)}${valores[s.id] === 'atendido' ? ' <span class="ponto-ok">✓</span>' : ''}</label>`).join('');
-  }
+  const ehQual = (op) => /qual\?$/i.test(op);
+  const valorOpcao = (op) => op.replace(/,\s*qual\?$/i, '').replace(/:$/, '');
+  const ehOutros = (op) => /^Outros/i.test(op);
+  const lista_ = (v) => String(v || '').split(';').map((x) => x.trim()).filter(Boolean);
 
-  function desenharAnotacoes(valores, focar) {
-    const marcados = setoresMarcados();
-    el('secao-triagem').hidden = !marcados.includes('triagem') && !VITAIS.some((c) => form.elements[c].value);
-    el('f-st-triagem').value = valores.triagem === 'atendido' ? 'atendido' : 'aguardando';
-    el('f-st-triagem').disabled = !marcados.includes('triagem');
-    el('f-anotacoes').innerHTML = SETORES.slice(1).filter((s) => marcados.includes(s.id)).map((s) => {
-      const st = valores[s.id] === 'atendido' ? 'atendido' : 'aguardando';
-      const obs = valores[s.id + '_obs'] || '';
-      const abrirSecao = s.id === focar || !!obs;
-      return `<details class="secao" data-secao="${s.id}" ${abrirSecao ? 'open' : ''}>
-        <summary>${esc(s.nome)} <small>${st === 'atendido' ? 'Atendido' + (valores[s.id + '_hora'] ? ' às ' + esc(valores[s.id + '_hora']) : '') : 'Na fila'}</small></summary>
-        <div class="status-linha">
-          <label for="f-st-${s.id}">Situação</label>
-          <select id="f-st-${s.id}" data-status="${s.id}">
-            <option value="aguardando"${st === 'aguardando' ? ' selected' : ''}>Na fila</option>
-            <option value="atendido"${st === 'atendido' ? ' selected' : ''}>Atendido</option>
-          </select>
-        </div>
-        <div class="campo">
-          <label for="f-obs-${s.id}">Anotações de ${esc(s.nome)}</label>
-          <textarea id="f-obs-${s.id}" data-obs="${s.id}" rows="3" maxlength="1000">${esc(obs)}</textarea>
-        </div>
-      </details>`;
-    }).join('');
-  }
-
-  function setoresMarcados() {
-    return Array.from(el('f-setores').querySelectorAll('input:checked'), (i) => i.value);
-  }
-
-  // Lê a janela inteira, inclusive os setores já desenhados.
-  function valoresDaJanela() {
-    const v = {};
-    CAMPOS_TEXTO.forEach((c) => { v[c] = String(form.elements[c].value || '').trim(); });
-    const marcados = setoresMarcados();
-    SETORES.forEach((s) => {
-      if (!marcados.includes(s.id)) { v[s.id] = ''; }
-      else {
-        const sel = form.querySelector(`[data-status="${s.id}"]`);
-        v[s.id] = sel ? sel.value : 'aguardando';
+  function htmlCampo(c) {
+    const id = 'c-' + (c.chave || Math.random().toString(36).slice(2));
+    const v = (k) => esc(valores[k] || '');
+    const rot = c.semRotulo ? '' : `<label class="lb" for="${id}">${esc(c.rotulo)}${c.obrigatorio ? ' <span class="obrig">obrigatório</span>' : ''}</label>`;
+    const meio = c.meio ? ' meio' : '';
+    switch (c.tipo) {
+      case 'texto':
+        return `<div class="campo${meio}">${rot}<input id="${id}" data-k="${c.chave}" value="${v(c.chave)}" maxlength="200" autocomplete="off"${c.teclado ? ` inputmode="${c.teclado}"` : ''}${c.dica ? ` placeholder="${esc(c.dica)}"` : ''}></div>`;
+      case 'numero':
+        return `<div class="campo${meio}">${rot}<div class="com-unidade"><input id="${id}" data-k="${c.chave}" value="${v(c.chave)}" inputmode="${c.decimal ? 'decimal' : 'numeric'}" maxlength="8">${c.unidade ? `<span>${esc(c.unidade)}</span>` : ''}</div></div>`;
+      case 'data':
+        return `<div class="campo${meio}">${rot}<input id="${id}" type="date" data-k="${c.chave}" value="${v(c.chave)}"></div>`;
+      case 'pa':
+        return `<div class="campo">${rot.replace(`for="${id}"`, `for="${id}"`)}<div class="com-unidade pa"><input id="${id}" data-k="${c.chave}_max" value="${v(c.chave + '_max')}" inputmode="numeric" maxlength="4" aria-label="Pressão máxima"><span>x</span><input data-k="${c.chave}_min" value="${v(c.chave + '_min')}" inputmode="numeric" maxlength="4" aria-label="Pressão mínima"><span>mmHg</span></div></div>`;
+      case 'area':
+        return `<div class="campo">${rot}<textarea id="${id}" data-k="${c.chave}" rows="${c.linhas || 3}" maxlength="2000"${c.semRotulo ? ` aria-label="${esc(c.rotulo)}"` : ''}>${v(c.chave)}</textarea></div>`;
+      case 'marcar':
+        return `<label class="caixa"><input type="checkbox" data-k="${c.chave}" ${valores[c.chave] ? 'checked' : ''}> ${esc(c.rotulo)}</label>`;
+      case 'aviso':
+        return `<p class="aviso-texto">${esc(c.texto)}</p>`;
+      case 'opcoes':
+      case 'simnao': {
+        const atual = valores[c.chave] || '';
+        const chips = c.opcoes.map((op) => `<button type="button" class="opcao" data-op="${c.chave}" data-v="${esc(valorOpcao(op))}" aria-pressed="${atual === valorOpcao(op)}">${esc(op)}</button>`).join('');
+        const temQual = c.tipo === 'simnao';
+        const qualAberto = temQual && c.opcoes.some((op) => ehQual(op) && valorOpcao(op) === atual);
+        return `<div class="campo${meio}"><span class="lb">${esc(c.rotulo)}</span><div class="opcoes" role="group" aria-label="${esc(c.rotulo)}">${chips}</div>` +
+          (temQual ? `<input class="qual" data-k="${c.chave}_qual" value="${v(c.chave + '_qual')}" placeholder="Qual?" aria-label="${esc(c.rotulo)} Qual?" maxlength="200"${qualAberto ? '' : ' hidden'}>` : '') + '</div>';
       }
-      if (s.id !== 'triagem') {
-        const t = form.querySelector(`[data-obs="${s.id}"]`);
-        v[s.id + '_obs'] = t ? t.value.trim() : (aberta ? aberta[s.id + '_obs'] || '' : '');
+      case 'varias': {
+        const sel = lista_(valores[c.chave]);
+        const chips = c.opcoes.map((op) => `<button type="button" class="opcao" data-multi="${c.chave}" data-v="${esc(valorOpcao(op))}" aria-pressed="${sel.includes(valorOpcao(op))}">${esc(op)}</button>`).join('');
+        const temOutros = c.opcoes.some(ehOutros);
+        return `<div class="campo">${c.semRotulo ? '' : `<span class="lb">${esc(c.rotulo)}</span>`}<div class="opcoes" role="group" aria-label="${esc(c.rotulo)}">${chips}</div>` +
+          (temOutros ? `<input class="qual" data-k="${c.chave}_outros" value="${v(c.chave + '_outros')}" placeholder="Outros: qual?" aria-label="${esc(c.rotulo)}: outros" maxlength="200"${sel.includes('Outros') ? '' : ' hidden'}>` : '') + '</div>';
       }
-    });
-    return v;
+      case 'setores': {
+        const f = FORMS[tipoAberto];
+        return `<div class="opcoes" role="group" aria-label="Atendimento">` + f.setores.map((s) => {
+          const st = valores['fila_' + s.id] || '';
+          const extra = st === 'atendido' ? ' ✓ atendido' : st === 'faltou' ? ' · faltou' : st === 'aguardando' && aberta ? ' · na fila' : '';
+          return `<button type="button" class="opcao setor" data-setor="${s.id}" aria-pressed="${!!st}"><b>${esc(s.rotulo)}</b> ${esc(s.nome)}<small>${extra}</small></button>`;
+        }).join('') + '</div>';
+      }
+    }
+    return '';
   }
 
-  function atualizarIMC() {
-    const p = num(form.elements.peso.value), a = num(form.elements.altura.value);
-    el('f-imc').textContent = p && a ? (p / Math.pow(a / 100, 2)).toFixed(1).replace('.', ',') : '—';
+  function desenharFormulario() {
+    const f = FORMS[tipoAberto];
+    let n = 0;
+    corpo.innerHTML = f.secoes.map((s) => {
+      n++;
+      const num = s.numero || d2(n);
+      return `<section class="secao-ficha">
+        <h3><span class="num">${num}</span>${esc(s.titulo)}</h3>
+        ${s.dica ? `<p class="dica">${esc(s.dica)}</p>` : ''}
+        <div class="campos">${s.campos.map(htmlCampo).join('')}</div>
+      </section>`;
+    }).join('') + (tipoAberto === 'odonto' && !aberta ? '<p class="dica" style="margin-top:12px">Ao salvar, a pessoa entra na fila da Odontologia.</p>' : '');
   }
 
-  function abrir(f, focar) {
+  function abrir(tipo, f) {
+    tipoAberto = tipo;
     aberta = f || null;
-    triagemTocada = false;
-    const v = f ? Object.assign({}, f) : { triagem: 'aguardando' };
-    form.reset();
-    CAMPOS_TEXTO.forEach((c) => { form.elements[c].value = v[c] || ''; });
-    el('titulo-ficha').textContent = f ? `Ficha ${f.numero} · ${horaDe(f)}` : 'Nova ficha';
+    valores = {};
+    if (f) FORMS[tipo].colunas.forEach((c) => { valores[c] = f[c] || ''; });
+    else FORMS[tipo].secoes.forEach((s) => s.campos.forEach((c) => { if (c.tipo === 'data' && c.hoje) valores[c.chave] = hojeISO(); }));
+    el('titulo-ficha').textContent = FORMS[tipo].titulo + (f ? ' · Nº ' + f.numero : '');
+    el('sub-ficha').textContent = f ? 'Criada ' + (deHoje(f) ? 'hoje' : diaDe(f).split('-').reverse().join('/')) + ' às ' + horaDe(f) : 'Preencha o que quiser. Só o nome é obrigatório.';
     el('excluir-ficha').hidden = !f;
     el('erro-ficha').textContent = '';
-    desenharSetoresEscolha(v);
-    desenharAnotacoes(v, focar || (SETOR[filtro] ? filtro : null));
-    el('secao-triagem').open = !f || filtro === 'triagem' || (!!f && f.triagem === 'aguardando');
-    atualizarIMC();
+    inicial = JSON.stringify(valores);
+    desenharFormulario();
+    corpo.scrollTop = 0;
     dialogo.showModal();
-    if (!f) setTimeout(() => form.elements.nome.focus(), 50);
+    if (!f) setTimeout(() => { const i = corpo.querySelector('[data-k="nome"]'); if (i) i.focus(); }, 60);
   }
 
-  el('nova').addEventListener('click', () => abrir(null));
+  async function fecharFicha() {
+    const ini = JSON.parse(inicial);
+    const mexeu = Object.keys(Object.assign({}, ini, valores)).some((k) => String(valores[k] || '') !== String(ini[k] || ''));
+    if (mexeu && !(await confirmar('Fechar sem salvar? O que foi digitado vai se perder.', 'Fechar'))) return;
+    dialogo.close();
+  }
   dialogo.addEventListener('click', (ev) => {
-    if (ev.target.closest('[data-fechar]')) dialogo.close();
-    else if (ev.target === dialogo) dialogo.close(); // toque fora da janela
-  });
-
-  el('f-setores').addEventListener('change', () => {
-    const v = valoresDaJanela();
-    // Setor recém-marcado entra na fila.
-    SETORES.forEach((s) => { if (v[s.id] && aberta && !aberta[s.id] && !form.querySelector(`[data-status="${s.id}"]`)) v[s.id] = 'aguardando'; });
-    if (aberta) SETORES.forEach((s) => { v[s.id + '_hora'] = aberta[s.id + '_hora']; });
-    desenharAnotacoes(v, null);
-  });
-  form.addEventListener('change', (ev) => {
-    if (ev.target.id === 'f-st-triagem') triagemTocada = true;
-    if (ev.target.name === 'nascimento') {
-      const i = idadeDe({ nascimento: ev.target.value });
-      if (i !== null) form.elements.idade.value = i;
+    if (ev.target.closest('[data-fechar]')) { fecharFicha(); return; }
+    const op = ev.target.closest('[data-op]');
+    if (op) {
+      const k = op.dataset.op, v = op.dataset.v;
+      valores[k] = valores[k] === v ? '' : v; // toque de novo desmarca
+      op.parentElement.querySelectorAll('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === valores[k])));
+      const qual = op.closest('.campo').querySelector('.qual');
+      if (qual) {
+        const abre = [...op.parentElement.querySelectorAll('[data-op]')].some((b) => b.dataset.v === valores[k] && ehQual(b.textContent));
+        qual.hidden = !abre;
+        if (abre) qual.focus();
+      }
+      return;
+    }
+    const mu = ev.target.closest('[data-multi]');
+    if (mu) {
+      const k = mu.dataset.multi, v = mu.dataset.v, sel = lista_(valores[k]);
+      const i = sel.indexOf(v);
+      if (i >= 0) sel.splice(i, 1); else sel.push(v);
+      valores[k] = sel.join('; ');
+      mu.setAttribute('aria-pressed', String(i < 0));
+      if (v === 'Outros') {
+        const q = mu.closest('.campo').querySelector('.qual');
+        if (q) { q.hidden = i >= 0; if (i < 0) q.focus(); }
+      }
+      return;
+    }
+    const se = ev.target.closest('[data-setor]');
+    if (se) {
+      const k = 'fila_' + se.dataset.setor;
+      if (valores[k]) valores[k] = '';
+      else valores[k] = aberta && aberta[k] ? aberta[k] : 'aguardando';
+      desenharFormulario();
     }
   });
-  form.addEventListener('input', (ev) => {
-    if (ev.target.name === 'peso' || ev.target.name === 'altura') atualizarIMC();
-    // Preencheu sinais vitais: a triagem passa para "Atendido", a não ser que a pessoa tenha escolhido outra coisa.
-    if (VITAIS.includes(ev.target.name) && !triagemTocada && setoresMarcados().includes('triagem') && ev.target.value) {
-      el('f-st-triagem').value = 'atendido';
-    }
+  dialogo.addEventListener('cancel', (ev) => { ev.preventDefault(); fecharFicha(); });
+  corpo.addEventListener('input', (ev) => {
+    const k = ev.target.dataset.k;
+    if (!k) return;
+    valores[k] = ev.target.type === 'checkbox' ? (ev.target.checked ? 'Sim' : '') : ev.target.value;
+    if (k === 'nome' && ev.target.value.trim()) el('erro-ficha').textContent = '';
+  });
+  corpo.addEventListener('change', (ev) => {
+    const k = ev.target.dataset.k;
+    if (k && ev.target.type === 'checkbox') valores[k] = ev.target.checked ? 'Sim' : '';
   });
 
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const v = valoresDaJanela();
-    if (v.nome.length < 2) { el('erro-ficha').textContent = 'Preencha o nome.'; form.elements.nome.focus(); return; }
+  // O que mudou em relação ao que estava salvo (ficha nova: tudo que foi preenchido).
+  function mudancas() {
     const campos = {};
-    EDITAVEIS.forEach((c) => {
-      const novo = v[c] == null ? '' : String(v[c]);
+    FORMS[tipoAberto].colunas.forEach((c) => {
+      if (c.endsWith('_hora')) return;
+      let novo = String(valores[c] == null ? '' : valores[c]).trim();
+      // "Qual?" e "Outros" só valem com a opção marcada.
+      if (c.endsWith('_qual') && !/^Sim/.test(valores[c.slice(0, -5)] || '')) novo = '';
+      if (c.endsWith('_outros') && !lista_(valores[c.slice(0, -7)]).includes('Outros')) novo = '';
       const velho = aberta ? String(aberta[c] == null ? '' : aberta[c]) : '';
       if (novo !== velho) campos[c] = novo;
     });
+    return campos;
+  }
+
+  el('form-ficha').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!String(valores.nome || '').trim()) {
+      el('erro-ficha').textContent = 'Preencha pelo menos o nome.';
+      const i = corpo.querySelector('[data-k="nome"]');
+      if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    const campos = mudancas();
+    if (!aberta) FORMS[tipoAberto].setores.forEach((s) => { if (s.sempre) campos['fila_' + s.id] = 'aguardando'; });
     if (aberta && !Object.keys(campos).length) { dialogo.close(); return; }
-    const botao = el('salvar-ficha');
-    botao.disabled = true;
-    botao.textContent = 'Salvando…';
+    const b = el('salvar-ficha');
+    b.disabled = true; b.textContent = 'Salvando…';
     el('erro-ficha').textContent = '';
     try {
-      const j = await enviar('salvar', { id: aberta ? aberta.id : '', campos: campos });
+      const j = await enviar('salvar', { tipo: tipoAberto, id: aberta ? aberta.id : '', campos: campos, ordem: FORMS[tipoAberto].colunas });
       if (j.ok) {
         receber(j);
         dialogo.close();
-        toast(aberta ? `Ficha ${j.ficha.numero} salva` : `Ficha ${j.ficha.numero} criada · ${j.ficha.nome}`);
+        const filas = FORMS[tipoAberto].setores.filter((s) => j.ficha['fila_' + s.id] === 'aguardando').map((s) => s.nome);
+        toast(aberta ? `Ficha Nº ${j.ficha.numero} salva` : `Ficha Nº ${j.ficha.numero} · ${j.ficha.nome}` + (filas.length ? ` · fila: ${filas.join(', ')}` : ''));
       } else {
         receber(j);
         el('erro-ficha').textContent = msgErro(j);
       }
     } catch (e) {
-      el('erro-ficha').textContent = 'Não salvou: sem conexão. Os dados continuam na tela, tente de novo.';
+      el('erro-ficha').textContent = 'Não salvou: sem conexão. O que você digitou continua aqui, tente de novo.';
     } finally {
-      botao.disabled = false;
-      botao.textContent = 'Salvar';
+      b.disabled = false; b.textContent = 'Salvar ficha';
     }
   });
 
   el('excluir-ficha').addEventListener('click', async () => {
     if (!aberta) return;
-    if (!confirm(`Excluir a ficha ${aberta.numero} de ${aberta.nome}? Não dá para desfazer pela página.`)) return;
+    if (!(await confirmar(`Excluir a ficha Nº ${aberta.numero} de ${aberta.nome}? Não dá para desfazer pela página.`, 'Excluir'))) return;
     try {
-      const j = await enviar('excluir', { id: aberta.id });
+      const j = await enviar('excluir', { tipo: tipoAberto, id: aberta.id });
       receber(j);
       if (j.ok) { dialogo.close(); toast('Ficha excluída'); }
       else el('erro-ficha').textContent = msgErro(j);
@@ -506,87 +493,66 @@
     }
   });
 
-  // ---------- Planilha para o Excel ----------
-
-  el('baixar').addEventListener('click', () => {
-    if (!fichas.length) { toast('Ainda não há fichas.'); return; }
-    // Ponto e vírgula e BOM: é o que o Excel em português abre direto, com acentos certos.
-    const cel = (t) => {
-      let s = String(t == null ? '' : t);
-      if (/^[=+@\t\r]/.test(s) || /^-[^\d]/.test(s)) s = "'" + s;
-      return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    };
-    const ordenadas = fichas.slice().sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)) || a.numero - b.numero);
-    const texto = '\ufeff' + [COLUNAS.join(';')].concat(ordenadas.map((f) => COLUNAS.map((c) => cel(f[c])).join(';'))).join('\r\n');
-    const url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'atendimentos-' + hojeISO() + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-
-  // ---------- Modo demonstração (sem script): mesmas regras do Codigo.gs, salvando no aparelho ----------
+  // ---------- modo demonstração: mesmas regras do Codigo.gs, salvando no aparelho ----------
 
   function demoBase() {
-    try { const s = JSON.parse(lerLocal('atend-demo')); if (Array.isArray(s)) return s; } catch (e) { /* recomeça */ }
-    return [];
+    try { const s = JSON.parse(lerLocal('triagem-demo')); if (s && s.geral) return s; } catch (e) { /* recomeça */ }
+    return { geral: [], odonto: [] };
   }
   function demoAcao(acao, d) {
     const base = demoBase();
-    const resposta = (extra) => Object.assign({ ok: true, fichas: base }, extra);
-    if (acao === 'listar') return resposta();
+    const resp = (extra) => Object.assign({ ok: true, fichas: base }, extra);
+    if (acao === 'listar') return resp();
+    if (!FORMS[d.tipo]) return resp({ ok: false, erro: 'acao' });
+    const lst = base[d.tipo];
     if (acao === 'excluir') {
-      const i = base.findIndex((f) => f.id === d.id);
-      if (i < 0) return resposta({ ok: false, erro: 'nao_encontrada' });
-      base.splice(i, 1);
-      gravarLocal('atend-demo', JSON.stringify(base));
-      return resposta();
+      const i = lst.findIndex((f) => f.id === d.id);
+      if (i < 0) return resp({ ok: false, erro: 'nao_encontrada' });
+      lst.splice(i, 1);
+      gravarLocal('triagem-demo', JSON.stringify(base));
+      return resp();
     }
     let f;
     if (acao === 'salvar' && !d.id) {
-      if (!d.campos || !String(d.campos.nome || '').trim()) return resposta({ ok: false, erro: 'nome' });
+      if (!String((d.campos || {}).nome || '').trim()) return resp({ ok: false, erro: 'nome' });
       const hoje = hojeISO();
-      const maior = base.filter((x) => diaDe(x) === hoje).reduce((m, x) => Math.max(m, Number(x.numero) || 0), 0);
+      let maior = 0;
+      TIPOS.forEach((t) => base[t].forEach((x) => { if (String(x.criado_em).slice(0, 10) === hoje) maior = Math.max(maior, Number(x.numero) || 0); }));
       f = { id: Math.random().toString(36).slice(2, 10), numero: maior + 1, criado_em: agora() };
-      COLUNAS.forEach((c) => { if (!(c in f)) f[c] = ''; });
-      base.push(f);
+      lst.push(f);
     } else {
-      f = base.find((x) => x.id === d.id);
-      if (!f) return resposta({ ok: false, erro: 'nao_encontrada' });
+      f = lst.find((x) => x.id === d.id);
+      if (!f) return resp({ ok: false, erro: 'nao_encontrada' });
     }
-    const campos = acao === 'marcar' ? { [d.setor]: d.status } : (d.campos || {});
+    const campos = acao === 'marcar' ? { ['fila_' + d.setor]: d.status } : (d.campos || {});
     Object.keys(campos).forEach((c) => {
-      if (!EDITAVEIS.includes(c)) return;
-      const v = String(campos[c]).slice(0, 1000);
-      if (SETOR[c]) {
-        if (!['', 'aguardando', 'atendido'].includes(v)) return;
+      if (!/^[a-z0-9_]{1,40}$/.test(c) || ['id', 'numero', 'criado_em', 'atualizado_em'].includes(c) || c.endsWith('_hora')) return;
+      const v = String(campos[c]).slice(0, 2000);
+      if (c.startsWith('fila_')) {
+        if (!['', 'aguardando', 'atendido', 'faltou'].includes(v)) return;
         if (v === 'atendido' && f[c] !== 'atendido') f[c + '_hora'] = agora().slice(11);
         if (v !== 'atendido') f[c + '_hora'] = '';
       }
+      if (c === 'nome' && !v.trim()) return;
       f[c] = v;
     });
     f.atualizado_em = agora();
-    gravarLocal('atend-demo', JSON.stringify(base));
-    return resposta({ ficha: f });
+    gravarLocal('triagem-demo', JSON.stringify(base));
+    return resp({ ficha: f });
   }
 
-  // ---------- Início ----------
+  // ---------- início ----------
 
   const h = new Date();
-  el('hoje').textContent = DIAS[h.getDay()] + ', ' + h.getDate() + ' de ' + MESES[h.getMonth()];
-  if (!['todos', 'fila'].includes(filtro) && !SETOR[filtro]) filtro = 'todos';
+  el('hoje').textContent = 'Missão Reino · ' + DIAS[h.getDay()] + ', ' + h.getDate() + ' de ' + MESES[h.getMonth()];
+  if (!['fichas', 'fila'].includes(aba)) aba = 'fichas';
+  if (!AREA[area]) area = AREAS[0].id;
+  if (DEMO || senha) mostrarApp(); else sair();
 
-  if (DEMO || senha) mostrarApp();
-  else sair();
-
-  // Atualiza sozinho a cada 20 s, só com a página à vista e sem janela aberta.
   setInterval(() => {
     if (document.visibilityState === 'visible' && !dialogo.open && !el('tela-app').hidden) atualizar(false);
   }, 20000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !el('tela-app').hidden) atualizar(false);
+    if (document.visibilityState === 'visible' && !el('tela-app').hidden && !dialogo.open) atualizar(false);
   });
 })();

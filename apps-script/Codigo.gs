@@ -1,29 +1,33 @@
 /**
- * Atendimentos — guarda as fichas num CSV dentro de um repositório do GitHub.
+ * Triagem · Missão Reino — guarda as fichas em CSVs dentro de um repositório do GitHub.
+ *
+ * Cada tipo de ficha tem o seu CSV:
+ *   triagem-geral.csv            (Medicina, Fisioterapia, Psicologia)
+ *   anamnese-odontologica.csv    (Odontologia)
  *
  * A página (GitHub Pages) conversa com este script; o script confere a senha da equipe
- * e lê/grava o CSV pela API do GitHub. O token do GitHub fica só aqui, nas Propriedades
+ * e lê/grava os CSVs pela API do GitHub. O token do GitHub fica só aqui, nas Propriedades
  * do script, nunca na página (que é pública).
  *
  * Propriedades do script (Configurações do projeto → Propriedades do script):
  *   SENHA           senha da equipe (a mesma para todos)
  *   GITHUB_TOKEN    token "fine-grained" só do repositório dos dados, com Contents: Read and write
- *   GITHUB_REPO     dono/repositorio, por exemplo Igor-Ferraz7/atendimento-med-dados
- *   GITHUB_ARQUIVO  (opcional) caminho do CSV; padrão atendimentos.csv
+ *   GITHUB_REPO     dono/repositorio, por exemplo Igor-Ferraz7/TriagemApp-dados
+ *   GITHUB_PASTA    (opcional) pasta dos CSVs dentro do repositório; padrão: a raiz
  *   GITHUB_RAMO     (opcional) padrão main
+ *
+ * As colunas de cada ficha vêm da página (formularios.js). Uma coluna nova aparece sozinha
+ * no CSV; nenhuma coluna existente é apagada.
  */
 
-var SETORES = ['triagem', 'medicina', 'fisioterapia', 'odontologia', 'psicologia'];
-var NOMES_SETOR = { triagem: 'Triagem', medicina: 'Medicina', fisioterapia: 'Fisioterapia', odontologia: 'Odontologia', psicologia: 'Psicologia' };
-var COLUNAS = ['id', 'numero', 'criado_em', 'atualizado_em', 'nome', 'nascimento', 'idade', 'sexo', 'telefone', 'bairro',
-  'queixa', 'pa', 'fc', 'glicemia', 'temperatura', 'saturacao', 'peso', 'altura', 'triagem', 'triagem_hora',
-  'medicina', 'medicina_hora', 'medicina_obs',
-  'fisioterapia', 'fisioterapia_hora', 'fisioterapia_obs',
-  'odontologia', 'odontologia_hora', 'odontologia_obs',
-  'psicologia', 'psicologia_hora', 'psicologia_obs',
-  'observacoes'];
+var TIPOS = {
+  geral: { arquivo: 'triagem-geral.csv', nome: 'Triagem geral', setores: ['medicina', 'fisioterapia', 'psicologia'] },
+  odonto: { arquivo: 'anamnese-odontologica.csv', nome: 'Odontológica', setores: ['odontologia'] }
+};
+var NOMES_SETOR = { medicina: 'Medicina', fisioterapia: 'Fisioterapia', psicologia: 'Psicologia', odontologia: 'Odontologia' };
 var FIXAS = ['id', 'numero', 'criado_em', 'atualizado_em'];
-var STATUS = ['', 'aguardando', 'atendido'];
+var STATUS = ['', 'aguardando', 'atendido', 'faltou'];
+var CHAVE_OK = /^[a-z0-9_]{1,40}$/;
 var MAX_ERROS = 8;
 var BLOQUEIO_SEG = 15 * 60;
 var CACHE_SEG = 120;
@@ -31,7 +35,7 @@ var CACHE_SEG = 120;
 // ---------------- Entrada ----------------
 
 function doGet() {
-  return json({ ok: true, servico: 'atendimentos' });
+  return json({ ok: true, servico: 'triagem' });
 }
 
 function doPost(e) {
@@ -44,12 +48,8 @@ function doPost(e) {
   if (aviso) return json({ ok: false, erro: aviso });
 
   try {
-    if (d.acao === 'listar') {
-      return json({ ok: true, fichas: paraPagina(lerFichas(cfg, false).fichas) });
-    }
-    if (d.acao === 'salvar' || d.acao === 'marcar' || d.acao === 'excluir') {
-      return json(alterar(cfg, d));
-    }
+    if (d.acao === 'listar') return json({ ok: true, fichas: todasParaPagina(cfg, false) });
+    if ((d.acao === 'salvar' || d.acao === 'marcar' || d.acao === 'excluir') && TIPOS[d.tipo]) return json(alterar(cfg, d));
     return json({ ok: false, erro: 'acao' });
   } catch (err) {
     var msg = String(err && err.message || err);
@@ -64,11 +64,12 @@ function json(obj) {
 
 function config() {
   var p = PropertiesService.getScriptProperties();
+  var pasta = (p.getProperty('GITHUB_PASTA') || '').trim().replace(/^\/+|\/+$/g, '');
   return {
     senha: p.getProperty('SENHA') || '',
     token: p.getProperty('GITHUB_TOKEN') || '',
     repo: (p.getProperty('GITHUB_REPO') || '').trim(),
-    arquivo: (p.getProperty('GITHUB_ARQUIVO') || 'atendimentos.csv').trim(),
+    pasta: pasta,
     ramo: (p.getProperty('GITHUB_RAMO') || 'main').trim()
   };
 }
@@ -84,25 +85,30 @@ function conferirSenha(digitada, certa) {
   return 'senha';
 }
 
-// ---------------- Regras das fichas ----------------
+// ---------------- Regras ----------------
+
+function todasParaPagina(cfg, semCache) {
+  var r = {};
+  Object.keys(TIPOS).forEach(function (t) { r[t] = paraPagina(lerFichas(cfg, t, semCache).fichas); });
+  return r;
+}
 
 function alterar(cfg, d) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, erro: 'ocupado' };
   try {
     for (var tentativa = 0; tentativa < 3; tentativa++) {
-      var atual = lerFichas(cfg, tentativa > 0);
-      var fichas = atual.fichas;
-      var r = aplicar(fichas, d);
-      if (!r.ok) return { ok: false, erro: r.erro, fichas: paraPagina(fichas) };
-      var texto = gerarCsv(fichas, atual.colunas);
+      var atual = lerFichas(cfg, d.tipo, tentativa > 0);
+      var r = aplicar(cfg, atual, d);
+      if (!r.ok) return { ok: false, erro: r.erro, fichas: todasParaPagina(cfg, false) };
+      var texto = gerarCsv(atual.fichas, r.colunas);
       try {
-        var sha = gravarGithub(cfg, texto, atual.sha, r.mensagem);
-        guardarCache(texto, sha);
-        return { ok: true, ficha: r.ficha ? paraPagina([r.ficha])[0] : null, fichas: paraPagina(fichas) };
+        var sha = gravarGithub(cfg, d.tipo, texto, atual.sha, r.mensagem);
+        guardarCache(d.tipo, texto, sha);
+        return { ok: true, ficha: r.ficha ? paraPagina([r.ficha])[0] : null, fichas: todasParaPagina(cfg, false) };
       } catch (err) {
         if (String(err.message) !== 'conflito') throw err;
-        limparCache(); // alguém mexeu no arquivo direto no GitHub: lê de novo e refaz
+        limparCache(d.tipo); // alguém mexeu no arquivo direto no GitHub: lê de novo e refaz
       }
     }
     return { ok: false, erro: 'ocupado' };
@@ -111,64 +117,84 @@ function alterar(cfg, d) {
   }
 }
 
-function aplicar(fichas, d) {
+function aplicar(cfg, atual, d) {
+  var tipo = TIPOS[d.tipo];
+  var fichas = atual.fichas;
   var agora = agoraTexto();
+  // Colunas: as fixas, depois as que a página manda (na ordem do formulário), depois as que já existiam.
+  var ordem = (Array.isArray(d.ordem) ? d.ordem : []).map(String).filter(function (c) { return CHAVE_OK.test(c) && FIXAS.indexOf(c) < 0; }).slice(0, 300);
+  var colunas = juntar(FIXAS, ordem, atual.colunas);
   var f, mensagem;
+
   if (d.acao === 'excluir') {
     for (var i = 0; i < fichas.length; i++) {
       if (fichas[i].id === String(d.id)) {
-        mensagem = 'Ficha ' + fichas[i].numero + ' (' + diaCurto(fichas[i]) + '): excluída';
+        mensagem = tipo.nome + ' Nº ' + fichas[i].numero + ' (' + diaCurto(fichas[i]) + '): excluída';
         fichas.splice(i, 1);
-        return { ok: true, mensagem: mensagem };
+        return { ok: true, mensagem: mensagem, colunas: colunas };
       }
     }
     return { ok: false, erro: 'nao_encontrada' };
   }
 
-  var campos = d.acao === 'marcar' ? {} : (d.campos || {});
+  var campos = {};
   if (d.acao === 'marcar') {
-    if (SETORES.indexOf(d.setor) < 0) return { ok: false, erro: 'acao' };
-    campos[d.setor] = d.status;
+    if (tipo.setores.indexOf(d.setor) < 0) return { ok: false, erro: 'acao' };
+    campos['fila_' + d.setor] = d.status;
+  } else {
+    campos = d.campos || {};
   }
 
   if (d.acao === 'salvar' && !d.id) {
     if (!String(campos.nome || '').trim()) return { ok: false, erro: 'nome' };
-    var hoje = agora.slice(0, 10), maior = 0;
-    fichas.forEach(function (x) { if (String(x.criado_em).slice(0, 10) === hoje) maior = Math.max(maior, Number(x.numero) || 0); });
-    f = {};
-    COLUNAS.forEach(function (c) { f[c] = ''; });
-    f.id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
-    f.numero = String(maior + 1);
-    f.criado_em = agora;
+    f = { id: Utilities.getUuid().replace(/-/g, '').slice(0, 10), numero: String(proximoNumero(cfg, d.tipo, fichas, agora)), criado_em: agora };
     fichas.push(f);
-    mensagem = 'Ficha ' + f.numero + ' (' + diaCurto(f) + '): nova';
+    mensagem = tipo.nome + ' Nº ' + f.numero + ' (' + diaCurto(f) + '): nova';
   } else {
     f = fichas.filter(function (x) { return x.id === String(d.id); })[0];
     if (!f) return { ok: false, erro: 'nao_encontrada' };
-    mensagem = 'Ficha ' + f.numero + ' (' + diaCurto(f) + '): ' +
-      (d.acao === 'marcar' ? NOMES_SETOR[d.setor] + ' ' + (d.status === 'atendido' ? 'atendido' : 'de volta à fila') : 'editada');
+    mensagem = tipo.nome + ' Nº ' + f.numero + ' (' + diaCurto(f) + '): ' +
+      (d.acao === 'marcar' ? NOMES_SETOR[d.setor] + ' ' + (d.status === 'atendido' ? 'atendido' : d.status === 'faltou' ? 'faltou' : 'de volta à fila') : 'editada');
   }
 
   Object.keys(campos).forEach(function (c) {
-    if (COLUNAS.indexOf(c) < 0 || FIXAS.indexOf(c) >= 0 || /_hora$/.test(c)) return;
-    var v = String(campos[c] == null ? '' : campos[c]).replace(/\r\n?/g, '\n').trim();
-    v = v.slice(0, /_obs$|^queixa$|^observacoes$/.test(c) ? 1000 : 120);
-    if (SETORES.indexOf(c) >= 0) {
-      if (STATUS.indexOf(v) < 0) return;
+    if (!CHAVE_OK.test(c) || FIXAS.indexOf(c) >= 0 || /_hora$/.test(c)) return;
+    var v = String(campos[c] == null ? '' : campos[c]).replace(/\r\n?/g, '\n').trim().slice(0, 2000);
+    var m = /^fila_(.+)$/.exec(c);
+    if (m) {
+      if (tipo.setores.indexOf(m[1]) < 0 || STATUS.indexOf(v) < 0) return;
       if (v === 'atendido' && f[c] !== 'atendido') f[c + '_hora'] = agora.slice(11);
       if (v !== 'atendido') f[c + '_hora'] = '';
+      if (colunas.indexOf(c + '_hora') < 0) colunas.push(c + '_hora');
     }
     if (c === 'nome' && !v) return; // ficha sem nome, não
+    if (colunas.indexOf(c) < 0) colunas.push(c);
     f[c] = v;
   });
   f.atualizado_em = agora;
-  return { ok: true, ficha: f, mensagem: mensagem };
+  return { ok: true, ficha: f, mensagem: mensagem, colunas: colunas };
+}
+
+// O número recomeça em 1 a cada dia e não se repete entre os dois tipos de ficha.
+function proximoNumero(cfg, tipoAtual, fichasAtuais, agora) {
+  var hoje = agora.slice(0, 10), maior = 0;
+  Object.keys(TIPOS).forEach(function (t) {
+    var lst = t === tipoAtual ? fichasAtuais : lerFichas(cfg, t, false).fichas;
+    lst.forEach(function (x) { if (String(x.criado_em).slice(0, 10) === hoje) maior = Math.max(maior, Number(x.numero) || 0); });
+  });
+  return maior + 1;
+}
+
+function juntar() {
+  var r = [];
+  for (var i = 0; i < arguments.length; i++) (arguments[i] || []).forEach(function (c) { if (c && r.indexOf(c) < 0) r.push(c); });
+  return r;
 }
 
 function paraPagina(fichas) {
   return fichas.map(function (f) {
     var o = {};
-    COLUNAS.forEach(function (c) { o[c] = f[c] == null ? '' : String(f[c]); });
+    Object.keys(f).forEach(function (c) { o[c] = f[c] == null ? '' : String(f[c]); });
     o.numero = Number(f.numero) || 0;
     return o;
   });
@@ -207,9 +233,7 @@ function lerCsv(texto) {
   return linhas;
 }
 
-function gerarCsv(fichas, colunasArquivo) {
-  // Colunas desconhecidas que alguém acrescentou no arquivo continuam lá, no fim.
-  var colunas = COLUNAS.concat((colunasArquivo || []).filter(function (c) { return c && COLUNAS.indexOf(c) < 0; }));
+function gerarCsv(fichas, colunas) {
   var cel = function (v) {
     var s = String(v == null ? '' : v);
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -221,12 +245,11 @@ function gerarCsv(fichas, colunasArquivo) {
 
 function textoParaFichas(texto) {
   var linhas = lerCsv(texto);
-  if (!linhas.length) return { colunas: COLUNAS.slice(), fichas: [] };
+  if (!linhas.length) return { colunas: FIXAS.slice(), fichas: [] };
   var cab = linhas[0].map(function (c) { return String(c).trim(); });
   var fichas = linhas.slice(1).map(function (l) {
     var f = {};
-    cab.forEach(function (c, i) { f[c] = l[i] == null ? '' : l[i]; });
-    COLUNAS.forEach(function (c) { if (f[c] == null) f[c] = ''; });
+    cab.forEach(function (c, i) { if (c) f[c] = l[i] == null ? '' : l[i]; });
     return f;
   }).filter(function (f) { return f.id; });
   return { colunas: cab, fichas: fichas };
@@ -234,26 +257,26 @@ function textoParaFichas(texto) {
 
 // ---------------- GitHub ----------------
 
-function urlArquivo(cfg) {
-  return 'https://api.github.com/repos/' + cfg.repo + '/contents/' +
-    cfg.arquivo.split('/').map(encodeURIComponent).join('/');
+function caminho(cfg, tipo) { return (cfg.pasta ? cfg.pasta + '/' : '') + TIPOS[tipo].arquivo; }
+function urlArquivo(cfg, tipo) {
+  return 'https://api.github.com/repos/' + cfg.repo + '/contents/' + caminho(cfg, tipo).split('/').map(encodeURIComponent).join('/');
 }
 function cabecalhos(cfg) {
   return { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 }
 
-function lerFichas(cfg, semCache) {
-  var c = semCache ? null : lerCache();
-  var arq = c || lerGithub(cfg);
-  if (!c) guardarCache(arq.texto, arq.sha);
+function lerFichas(cfg, tipo, semCache) {
+  var c = semCache ? null : lerCache(tipo);
+  var arq = c || lerGithub(cfg, tipo);
+  if (!c) guardarCache(tipo, arq.texto, arq.sha);
   var r = textoParaFichas(arq.texto);
   return { fichas: r.fichas, colunas: r.colunas, sha: arq.sha };
 }
 
-function lerGithub(cfg) {
-  var resp = UrlFetchApp.fetch(urlArquivo(cfg) + '?ref=' + encodeURIComponent(cfg.ramo), { headers: cabecalhos(cfg), muteHttpExceptions: true });
+function lerGithub(cfg, tipo) {
+  var resp = UrlFetchApp.fetch(urlArquivo(cfg, tipo) + '?ref=' + encodeURIComponent(cfg.ramo), { headers: cabecalhos(cfg), muteHttpExceptions: true });
   var cod = resp.getResponseCode();
-  if (cod === 404) return { texto: '', sha: '' }; // arquivo ainda não existe: o primeiro salvamento cria
+  if (cod === 404) return { texto: '', sha: '' }; // ainda não existe: o primeiro salvamento cria
   if (cod !== 200) throw new Error('github ' + cod + ': ' + resp.getContentText().slice(0, 200));
   var j = JSON.parse(resp.getContentText());
   var b64 = j.content || '';
@@ -267,10 +290,10 @@ function lerGithub(cfg) {
   return { texto: texto, sha: j.sha };
 }
 
-function gravarGithub(cfg, texto, sha, mensagem) {
+function gravarGithub(cfg, tipo, texto, sha, mensagem) {
   var corpo = { message: mensagem, content: Utilities.base64Encode(texto, Utilities.Charset.UTF_8), branch: cfg.ramo };
   if (sha) corpo.sha = sha;
-  var resp = UrlFetchApp.fetch(urlArquivo(cfg), {
+  var resp = UrlFetchApp.fetch(urlArquivo(cfg, tipo), {
     method: 'put', contentType: 'application/json', payload: JSON.stringify(corpo),
     headers: cabecalhos(cfg), muteHttpExceptions: true
   });
@@ -284,39 +307,39 @@ function gravarGithub(cfg, texto, sha, mensagem) {
 
 var PEDACO = 40000; // caracteres; cada valor do cache aceita até 100 KB
 
-function guardarCache(texto, sha) {
+function guardarCache(tipo, texto, sha) {
   var cache = CacheService.getScriptCache();
-  var partes = {}, n = Math.ceil(texto.length / PEDACO) || 1;
-  if (n > 9) { limparCache(); return; } // arquivo grande: lê sempre do GitHub
-  for (var i = 0; i < n; i++) partes['csv_' + i] = texto.slice(i * PEDACO, (i + 1) * PEDACO);
-  partes.csv_n = String(n);
-  partes.csv_sha = sha || '';
+  var partes = {}, n = Math.ceil(texto.length / PEDACO) || 1, p = 'csv_' + tipo + '_';
+  if (n > 9) { limparCache(tipo); return; } // arquivo grande: lê sempre do GitHub
+  for (var i = 0; i < n; i++) partes[p + i] = texto.slice(i * PEDACO, (i + 1) * PEDACO);
+  partes[p + 'n'] = String(n);
+  partes[p + 'sha'] = sha || '';
   cache.putAll(partes, CACHE_SEG);
 }
-function lerCache() {
-  var cache = CacheService.getScriptCache();
-  var n = Number(cache.get('csv_n') || 0);
+function lerCache(tipo) {
+  var cache = CacheService.getScriptCache(), p = 'csv_' + tipo + '_';
+  var n = Number(cache.get(p + 'n') || 0);
   if (!n) return null;
-  var chaves = ['csv_sha'];
-  for (var i = 0; i < n; i++) chaves.push('csv_' + i);
+  var chaves = [p + 'sha'];
+  for (var i = 0; i < n; i++) chaves.push(p + i);
   var v = cache.getAll(chaves);
   var texto = '';
   for (var k = 0; k < n; k++) {
-    if (v['csv_' + k] == null) return null;
-    texto += v['csv_' + k];
+    if (v[p + k] == null) return null;
+    texto += v[p + k];
   }
-  if (v.csv_sha == null) return null;
-  return { texto: texto, sha: v.csv_sha };
+  if (v[p + 'sha'] == null) return null;
+  return { texto: texto, sha: v[p + 'sha'] };
 }
-function limparCache() {
-  var chaves = ['csv_n', 'csv_sha'];
-  for (var i = 0; i < 10; i++) chaves.push('csv_' + i);
+function limparCache(tipo) {
+  var p = 'csv_' + tipo + '_', chaves = [p + 'n', p + 'sha'];
+  for (var i = 0; i < 10; i++) chaves.push(p + i);
   CacheService.getScriptCache().removeAll(chaves);
 }
 
 // ---------------- Rodar uma vez pelo editor ----------------
 
-/** Confere as propriedades e o acesso ao GitHub, e cria o CSV com o cabeçalho se ainda não existir. */
+/** Confere as propriedades e o acesso ao GitHub. Os CSVs são criados no primeiro salvamento de cada tipo. */
 function configurar() {
   var cfg = config();
   var faltando = [];
@@ -324,12 +347,10 @@ function configurar() {
   if (!cfg.token) faltando.push('GITHUB_TOKEN');
   if (!cfg.repo) faltando.push('GITHUB_REPO');
   if (faltando.length) throw new Error('Faltam propriedades do script: ' + faltando.join(', '));
-  limparCache();
-  var arq = lerGithub(cfg);
-  if (!arq.sha) {
-    var sha = gravarGithub(cfg, gerarCsv([], COLUNAS), '', 'Cria o CSV de atendimentos');
-    Logger.log('Criei ' + cfg.arquivo + ' em ' + cfg.repo + ' (sha ' + sha + ').');
-  } else {
-    Logger.log('Tudo certo: ' + cfg.arquivo + ' em ' + cfg.repo + ' tem ' + textoParaFichas(arq.texto).fichas.length + ' fichas.');
-  }
+  Object.keys(TIPOS).forEach(function (t) {
+    limparCache(t);
+    var arq = lerGithub(cfg, t);
+    Logger.log(caminho(cfg, t) + ': ' + (arq.sha ? textoParaFichas(arq.texto).fichas.length + ' fichas' : 'ainda não existe, será criado no primeiro salvamento'));
+  });
+  Logger.log('Tudo certo: o script consegue ler o repositório ' + cfg.repo + '.');
 }

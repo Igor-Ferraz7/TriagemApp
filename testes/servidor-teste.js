@@ -5,7 +5,7 @@ const RAIZ = path.join(__dirname, '..');
 const PORTA = Number(process.argv[2] || 8080);
 
 const comSinal = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
-const github = { texto: null, sha: '', commits: [], gets: 0 };
+const github = { arquivos: {}, commits: [], gets: 0 };
 const props = { SENHA: 'teste123', GITHUB_TOKEN: 'falso', GITHUB_REPO: 'eu/dados' };
 const cache = {};
 const vivo = (k) => cache[k] && cache[k].ate > Date.now();
@@ -13,20 +13,22 @@ const vivo = (k) => cache[k] && cache[k].ate > Date.now();
 function fakeFetch(url, o) {
   o = o || {};
   const resp = (code, obj) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(obj) });
-  if (!/^https:\/\/api\.github\.com\/repos\/eu\/dados\/contents\/atendimentos\.csv/.test(url)) return resp(404, { message: 'Not Found' });
+  const m = /^https:\/\/api\.github\.com\/repos\/eu\/dados\/contents\/([a-z-]+\.csv)/.exec(url);
+  if (!m) return resp(404, { message: 'Not Found' });
+  const arq = github.arquivos[m[1]] || (github.arquivos[m[1]] = { texto: null, sha: '' });
   if (o.headers.Authorization !== 'Bearer falso') return resp(401, {});
   if (!o.method || o.method === 'get') {
     github.gets++;
-    if (github.texto === null) return resp(404, { message: 'Not Found' });
-    return resp(200, { sha: github.sha, size: github.texto.length, content: Buffer.from(github.texto).toString('base64').replace(/(.{60})/g, '$1\n') });
+    if (arq.texto === null) return resp(404, { message: 'Not Found' });
+    return resp(200, { sha: arq.sha, size: arq.texto.length, content: Buffer.from(arq.texto).toString('base64').replace(/(.{60})/g, '$1\n') });
   }
   const corpo = JSON.parse(o.payload);
-  if ((corpo.sha || '') !== github.sha) return resp(409, { message: 'conflict' });
-  github.texto = Buffer.from(corpo.content, 'base64').toString('utf8');
-  github.sha = crypto.createHash('sha1').update(github.texto).digest('hex');
+  if ((corpo.sha || '') !== arq.sha) return resp(409, { message: 'conflict' });
+  arq.texto = Buffer.from(corpo.content, 'base64').toString('utf8');
+  arq.sha = crypto.createHash('sha1').update(arq.texto).digest('hex');
   github.commits.push(corpo.message);
-  fs.writeFileSync(path.join(__dirname, 'saida.csv'), github.texto);
-  return resp(200, { content: { sha: github.sha } });
+  fs.writeFileSync(path.join(__dirname, 'saida-' + m[1]), arq.texto);
+  return resp(200, { content: { sha: arq.sha } });
 }
 
 const ctx = {
@@ -74,8 +76,9 @@ http.createServer((req, res) => {
   }
   if (req.url === '/_github') { res.end(JSON.stringify(github)); return; }
   if (req.url === '/_externo') { // alguém edita o CSV direto no GitHub
-    github.texto += 'zzz,99,2020-01-01 10:00,,Editado no GitHub\n';
-    github.sha = 'externo' + Date.now();
+    const a = github.arquivos['triagem-geral.csv'];
+    a.texto += 'zzz,99,2020-01-01 10:00,,Editado no GitHub\n';
+    a.sha = 'externo' + Date.now();
     res.end('ok'); return;
   }
   let p = decodeURIComponent(req.url.split('?')[0]);

@@ -1,6 +1,6 @@
 {
-  "name": "Atendimentos",
-  "short_name": "Atendimentos",
+  "name": "Triagem",
+  "short_name": "Triagem",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
