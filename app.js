@@ -226,7 +226,7 @@
         grupo.itens.push(f);
       });
       html = dias.map((gr) => bloco(esc(nomeDia(gr.d)) + ' · ' + gr.itens.length, gr.itens, (f) => linhaFicha(f))).join('');
-      if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : carregou ? 'Nenhuma ficha ainda. Escolha o tipo em Nova ficha.' : 'Carregando…'}</p>`;
+      if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : carregou ? 'Nenhuma ficha ainda. Toque em um dos tipos acima para começar.' : 'Carregando…'}</p>`;
     } else {
       const a = AREA[area] ? area : AREAS[0].id;
       const k = 'fila_' + a;

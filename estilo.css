@@ -581,16 +581,22 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 .filtro[aria-pressed="true"] .filtro-n { background: var(--fundo); color: var(--texto); }
 
 /* ================= Fichas (triagem geral e odontológica) ================= */
-.rotulo-novo { margin: 18px 0 8px; font-size: 13px; color: var(--suave); }
-.novas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rotulo-novo { margin: 20px 0 10px; font-size: 17px; font-weight: 500; }
+.novas { display: flex; flex-direction: column; gap: 10px; }
 .nova-ficha {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px;
-  padding: 12px 14px; border: 0; border-radius: 14px; background: var(--destaque); color: #fff; text-align: left;
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px;
+  padding: 12px 14px; border: 1.5px solid var(--borda-campo); border-radius: 16px;
+  background: var(--fundo-elevado); color: var(--texto); text-align: left;
+  box-shadow: 0 1px 2px var(--sombra-leve);
 }
-.nova-ficha b { font-size: 16px; font-weight: 500; }
-.nova-ficha span { font-size: 12px; opacity: 0.9; }
-.nova-ficha:active { background: var(--destaque-escuro); }
-.nova-ficha + .nova-ficha { background: var(--info-fundo-forte); color: var(--info-texto-forte); }
+.nova-icone { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 14px; }
+.nova-ficha.geral .nova-icone { background: var(--info-fundo-forte); color: var(--info-texto-forte); }
+.nova-ficha.odonto .nova-icone { background: var(--ok-fundo-forte); color: var(--ok-texto); }
+.nova-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nova-texto b { font-size: 17px; font-weight: 500; }
+.nova-texto span { font-size: 13px; color: var(--suave); }
+.nova-seta { flex: none; color: var(--suave); }
+.nova-ficha:active { transform: scale(0.99); background: var(--neutro-fundo); }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--neutro-fundo); }
 .seg button { flex: 1; height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: 15px; color: var(--texto-2); }
 .abas { margin-top: 18px; }
@@ -646,5 +652,5 @@ input[type="date"] { min-height: 44px; }
 }
 @media (hover: hover) {
   .opcao:hover:not([aria-pressed="true"]) { background: var(--neutro-fundo); }
-  .nova-ficha:hover { filter: brightness(0.96); }
+  .nova-ficha:hover { border-color: var(--destaque); }
 }
