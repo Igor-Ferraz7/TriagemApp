@@ -9,6 +9,7 @@
 //   marcar   uma caixinha só
 //   aviso    texto fixo, sem campo
 //   setores  as áreas da fila (cada uma vira status na fila)
+//   urgencia classificação na fila (sugerida pelos sinais; quem faz a triagem confirma ou troca)
 
 window.FORMULARIOS = {
   geral: {
@@ -49,6 +50,11 @@ window.FORMULARIOS = {
         titulo: 'Atendimento',
         dica: 'Marque para onde a pessoa vai. Ela entra na fila dessas áreas.',
         campos: [{ tipo: 'setores' }]
+      },
+      {
+        titulo: 'Classificação na fila',
+        extra: true,
+        campos: [{ chave: 'urgencia', tipo: 'urgencia' }]
       }
     ]
   },
@@ -120,6 +126,11 @@ window.FORMULARIOS = {
           { chave: 'profissional', rotulo: 'Profissional responsável', tipo: 'texto' },
           { chave: 'assinatura_profissional', rotulo: 'Assinatura', tipo: 'texto', dica: 'Nome ou registro do profissional' }
         ]
+      },
+      {
+        titulo: 'Classificação na fila',
+        extra: true,
+        campos: [{ chave: 'urgencia', tipo: 'urgencia' }]
       }
     ]
   }
@@ -134,6 +145,7 @@ window.FORMULARIOS = {
       s.campos.forEach(function (c) {
         if (c.tipo === 'aviso' || c.tipo === 'setores') return;
         if (c.tipo === 'pa') { col.push(c.chave + '_max', c.chave + '_min'); return; }
+        if (c.tipo === 'urgencia') { col.push('urgencia', 'urgencia_motivo'); return; }
         col.push(c.chave);
         if (c.tipo === 'simnao') col.push(c.chave + '_qual');
         if (c.tipo === 'varias' && c.opcoes.some(function (o) { return /^Outros/.test(o); })) col.push(c.chave + '_outros');

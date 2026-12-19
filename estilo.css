@@ -654,3 +654,11 @@ input[type="date"] { min-height: 44px; }
   .opcao:hover:not([aria-pressed="true"]) { background: var(--neutro-fundo); }
   .nova-ficha:hover { border-color: var(--destaque); }
 }
+
+/* Classificação na fila */
+.etiqueta.urg-urgente { background: var(--perigo-fundo-forte); color: var(--erro); border-color: var(--perigo-borda); font-weight: 500; }
+.etiqueta.urg-prioritario { background: var(--aviso-fundo-forte); color: var(--aviso-texto); border-color: var(--aviso-borda); font-weight: 500; }
+.opcao.urg small { font-size: 11px; opacity: .8; margin-left: 4px; }
+.opcao.urg-urgente[aria-pressed="true"] { border-color: var(--perigo-borda); background: var(--perigo-fundo-forte); color: var(--erro); }
+.opcao.urg-prioritario[aria-pressed="true"] { border-color: var(--aviso-borda); background: var(--aviso-fundo-forte); color: var(--aviso-texto); }
+.opcao.urg-normal[aria-pressed="true"] { border-color: var(--borda-campo); background: var(--neutro-fundo); color: var(--texto); }

@@ -28,6 +28,7 @@
   let tipoAberto = 'geral';
   let valores = {};            // o que está na janela agora
   let inicial = '{}';          // como a janela abriu, para saber se algo foi digitado
+  let urgManual = false;       // quem faz a triagem escolheu a classificação (não segue mais a sugestão)
 
   // ---------- utilidades ----------
 
@@ -67,6 +68,36 @@
       d.showModal();
     });
   }
+
+  // ---------- classificação na fila ----------
+  // Sugestão a partir do que foi anotado. Quem faz a triagem confirma ou troca.
+  // Os limites estão aqui, num lugar só, para a equipe de saúde conferir e ajustar.
+  const NIVEIS = {
+    urgente: { nome: 'Urgente', ordem: 0 },
+    prioritario: { nome: 'Prioritário', ordem: 1 },
+    normal: { nome: 'Normal', ordem: 2 }
+  };
+  const ordemUrg = (f) => (NIVEIS[f.urgencia] || NIVEIS.normal).ordem;
+  function numero(v) { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; }
+  function mmHg(v) { const n = numero(v); return n === null ? null : (n < 30 ? n * 10 : n); } // 15 = 150
+  function sugerirUrgencia(v) {
+    const urg = [], pri = [];
+    const max = mmHg(v.pa_max), min = mmHg(v.pa_min), sat = numero(v.saturacao), temp = numero(v.temperatura), idade = numero(v.idade);
+    const pa = (v.pa_max || '?') + 'x' + (v.pa_min || '?');
+    if ((max !== null && max >= 180) || (min !== null && min >= 110)) urg.push('PA muito alta (' + pa + ')');
+    else if ((max !== null && max >= 160) || (min !== null && min >= 100)) pri.push('PA alta (' + pa + ')');
+    if (max !== null && max < 90) urg.push('PA baixa (' + pa + ')');
+    if (sat !== null && sat > 0 && sat < 92) urg.push('saturação ' + v.saturacao + '%');
+    else if (sat !== null && sat > 0 && sat < 95) pri.push('saturação ' + v.saturacao + '%');
+    if (temp !== null && temp >= 39) urg.push('febre ' + v.temperatura + ' °C');
+    else if (temp !== null && temp >= 37.8) pri.push('febre ' + v.temperatura + ' °C');
+    if (idade !== null && idade >= 60) pri.push(idade >= 80 ? '80 anos ou mais' : '60 anos ou mais');
+    if (v.gravidez === 'Sim') pri.push('gestante');
+    if (urg.length) return { nivel: 'urgente', motivos: urg.concat(pri) };
+    if (pri.length) return { nivel: 'prioritario', motivos: pri };
+    return { nivel: 'normal', motivos: [] };
+  }
+  const CAMPOS_URG = ['pa_max', 'pa_min', 'saturacao', 'temperatura', 'idade', 'gravidez'];
 
   // ---------- comunicação ----------
 
@@ -183,7 +214,8 @@
     const det = [NOME_TIPO[f.tipo]];
     if (f.idade) det.push(esc(f.idade) + ' anos');
     if (f.pa_max) det.push('PA ' + esc(f.pa_max) + 'x' + esc(f.pa_min || '?'));
-    const tags = etiquetasFila(f);
+    const nv = NIVEIS[f.urgencia];
+    const tags = (nv && f.urgencia !== 'normal' ? `<span class="etiqueta urg-${f.urgencia}">${nv.nome}</span>` : '') + etiquetasFila(f);
     return `<div class="linha">
       <div class="data"><b>${esc(f.numero)}</b><small>${esc(horaDe(f))}</small></div>
       <div class="info" role="button" tabindex="0" data-abrir="${esc(f.tipo)}|${esc(f.id)}" aria-label="Abrir ficha de ${esc(f.nome)}">
@@ -231,14 +263,14 @@
       const a = AREA[area] ? area : AREAS[0].id;
       const k = 'fila_' + a;
       const daArea = hoje.filter((f) => f[k]);
-      const espera = daArea.filter((f) => f[k] === 'aguardando').sort((x, y) => x.numero - y.numero);
+      const espera = daArea.filter((f) => f[k] === 'aguardando').sort((x, y) => ordemUrg(x) - ordemUrg(y) || x.numero - y.numero);
       const feitos = daArea.filter((f) => f[k] === 'atendido').sort((x, y) => String(y[k + '_hora']).localeCompare(String(x[k + '_hora'])));
       el('contagem').textContent = `${AREA[a].nome}: ${feitos.length} de ${daArea.length} atendidos`;
       el('fila-n').textContent = espera.length ? `${espera.length} na fila` : '';
       el('progresso').querySelector('.barra').hidden = false;
       el('barra').style.width = daArea.length ? (feitos.length / daArea.length * 100) + '%' : '0';
       const e = espera.filter(passaBusca), fe = feitos.filter(passaBusca);
-      if (e.length) html += bloco('Na fila · ' + e.length, e, (f) => linhaFicha(f, `<button type="button" class="quero" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|atendido">Atender</button>`));
+      if (e.length) html += bloco('Na fila · ' + e.length + ' · urgentes primeiro, depois ordem de chegada', e, (f) => linhaFicha(f, `<button type="button" class="quero" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|atendido">Atender</button>`));
       if (fe.length) html += bloco('Atendidos · ' + fe.length, fe, (f) => linhaFicha(f, `<button type="button" class="voce" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|aguardando">Atendido</button>`));
       if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : 'Ninguém na fila de ' + esc(AREA[a].nome) + ' hoje.'}</p>`;
     }
@@ -336,6 +368,14 @@
         return `<div class="campo">${c.semRotulo ? '' : `<span class="lb">${esc(c.rotulo)}</span>`}<div class="opcoes" role="group" aria-label="${esc(c.rotulo)}">${chips}</div>` +
           (temOutros ? `<input class="qual" data-k="${c.chave}_outros" value="${v(c.chave + '_outros')}" placeholder="Outros: qual?" aria-label="${esc(c.rotulo)}: outros" maxlength="200"${sel.includes('Outros') ? '' : ' hidden'}>` : '') + '</div>';
       }
+      case 'urgencia': {
+        const s = sugerirUrgencia(valores);
+        const atual = valores.urgencia || s.nivel;
+        const chips = Object.keys(NIVEIS).map((n) => `<button type="button" class="opcao urg urg-${n}" data-urg="${n}" aria-pressed="${atual === n}">${NIVEIS[n].nome}${n === s.nivel ? ' <small>sugerido</small>' : ''}</button>`).join('');
+        return `<div class="campo" id="caixa-urgencia"><div class="opcoes" role="group" aria-label="Classificação na fila">${chips}</div>
+          <p class="dica" style="margin:8px 0 0">${s.motivos.length ? 'Sugestão pelos sinais: ' + esc(s.motivos.join(', ')) + '.' : 'Nenhum sinal de alerta anotado.'} ${urgManual && atual !== s.nivel ? '<b>Você escolheu outra classificação.</b>' : ''}</p>
+          <p class="aviso-texto" style="margin-top:10px">Dor no peito, falta de ar forte, desmaio, confusão ou sangramento que não para: não espere a fila. Chame o SAMU (192).</p></div>`;
+      }
       case 'setores': {
         const f = FORMS[tipoAberto];
         return `<div class="opcoes" role="group" aria-label="Atendimento">` + f.setores.map((s) => {
@@ -353,7 +393,7 @@
     let n = 0;
     corpo.innerHTML = f.secoes.map((s) => {
       n++;
-      const num = s.numero || d2(n);
+      const num = s.extra ? 'Fila' : (s.numero || d2(n));
       return `<section class="secao-ficha">
         <h3><span class="num">${num}</span>${esc(s.titulo)}</h3>
         ${s.dica ? `<p class="dica">${esc(s.dica)}</p>` : ''}
@@ -372,6 +412,7 @@
     el('sub-ficha').textContent = f ? 'Criada ' + (deHoje(f) ? 'hoje' : diaDe(f).split('-').reverse().join('/')) + ' às ' + horaDe(f) : 'Preencha o que quiser. Só o nome é obrigatório.';
     el('excluir-ficha').hidden = !f;
     el('erro-ficha').textContent = '';
+    urgManual = !!(f && f.urgencia);
     inicial = JSON.stringify(valores);
     desenharFormulario();
     corpo.scrollTop = 0;
@@ -391,6 +432,7 @@
     if (op) {
       const k = op.dataset.op, v = op.dataset.v;
       valores[k] = valores[k] === v ? '' : v; // toque de novo desmarca
+      if (CAMPOS_URG.includes(k)) redesenharUrgencia();
       op.parentElement.querySelectorAll('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === valores[k])));
       const qual = op.closest('.campo').querySelector('.qual');
       if (qual) {
@@ -413,6 +455,8 @@
       }
       return;
     }
+    const ug = ev.target.closest('[data-urg]');
+    if (ug) { valores.urgencia = ug.dataset.urg; urgManual = true; redesenharUrgencia(); return; }
     const se = ev.target.closest('[data-setor]');
     if (se) {
       const k = 'fila_' + se.dataset.setor;
@@ -427,11 +471,25 @@
     if (!k) return;
     valores[k] = ev.target.type === 'checkbox' ? (ev.target.checked ? 'Sim' : '') : ev.target.value;
     if (k === 'nome' && ev.target.value.trim()) el('erro-ficha').textContent = '';
+    if (CAMPOS_URG.includes(k)) redesenharUrgencia();
   });
   corpo.addEventListener('change', (ev) => {
     const k = ev.target.dataset.k;
     if (k && ev.target.type === 'checkbox') valores[k] = ev.target.checked ? 'Sim' : '';
   });
+
+  function redesenharUrgencia() {
+    const caixa = el('caixa-urgencia');
+    if (!caixa) return;
+    if (!urgManual) valores.urgencia = '';
+    caixa.outerHTML = htmlCampo({ chave: 'urgencia', tipo: 'urgencia' });
+  }
+  // Grava a classificação: a escolhida, ou a sugerida se ninguém mexeu.
+  function fixarUrgencia() {
+    const s = sugerirUrgencia(valores);
+    if (!urgManual || !valores.urgencia) valores.urgencia = s.nivel;
+    valores.urgencia_motivo = s.motivos.join('; ') + (valores.urgencia !== s.nivel ? (s.motivos.length ? '; ' : '') + 'classificação escolhida na triagem' : '');
+  }
 
   // O que mudou em relação ao que estava salvo (ficha nova: tudo que foi preenchido).
   function mudancas() {
@@ -456,6 +514,7 @@
       if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); }
       return;
     }
+    fixarUrgencia();
     const campos = mudancas();
     if (!aberta) FORMS[tipoAberto].setores.forEach((s) => { if (s.sempre) campos['fila_' + s.id] = 'aguardando'; });
     if (aberta && !Object.keys(campos).length) { dialogo.close(); return; }

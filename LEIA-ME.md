@@ -70,6 +70,22 @@ No repositório da página: **Settings → Pages → Branch: main, pasta / (root
 - **Fila:** escolha a área. Aparece quem está esperando (por ordem de número) e quem já foi atendido. **Atender** dá baixa; tocar em **Atendido** devolve para a fila.
 - A lista se atualiza sozinha a cada 20 segundos.
 
+## Classificação na fila
+
+A fila de cada área fica nesta ordem: **Urgente**, depois **Prioritário**, depois **Normal**. Dentro de cada grupo vale a ordem de chegada (o número da ficha).
+
+No fim de cada ficha, o app **sugere** a classificação pelos sinais anotados. Quem faz a triagem confirma ou escolhe outra; a escolha vale mais que a sugestão.
+
+| Sugere | Quando |
+|---|---|
+| Urgente | P.A. máxima 180 ou mais, ou mínima 110 ou mais · P.A. máxima abaixo de 90 · saturação abaixo de 92% · temperatura 39 °C ou mais |
+| Prioritário | P.A. máxima 160 a 179, ou mínima 100 a 109 · saturação 92 a 94% · temperatura 37,8 a 38,9 °C · 60 anos ou mais · gestante (ficha odontológica) |
+| Normal | nenhum dos sinais acima |
+
+A P.A. pode ser digitada como 15 x 9 ou 150 x 90. Os limites ficam em `sugerirUrgencia`, no `app.js`, para a equipe de saúde conferir e ajustar. O CSV guarda a classificação (`urgencia`) e o motivo (`urgencia_motivo`).
+
+Dor no peito, falta de ar forte, desmaio, confusão ou sangramento que não para não é caso de fila: a ficha lembra de chamar o SAMU (192).
+
 ## Segurança
 
 - A senha é a mesma para toda a equipe e fica só nas Propriedades do script. Troque depois do evento.
