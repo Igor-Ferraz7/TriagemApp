@@ -28,6 +28,7 @@
   let tipoAberto = 'geral';
   let valores = {};            // o que está na janela agora
   let inicial = '{}';          // como a janela abriu, para saber se algo foi digitado
+  let modo = 'novo';           // novo · editar · profissional (parte depois do atendimento)
   let urgManual = false;       // quem faz a triagem escolheu a classificação (não segue mais a sugestão)
 
   // ---------- utilidades ----------
@@ -68,6 +69,21 @@
       d.showModal();
     });
   }
+
+  // Campos das seções que o profissional preenche depois do atendimento.
+  const CAMPOS_PROF = {};
+  TIPOS.forEach((t) => {
+    const ks = [];
+    FORMS[t].secoes.filter((s) => s.depois).forEach((s) => s.campos.forEach((c) => {
+      if (!c.chave) return;
+      ks.push(c.chave);
+      if (c.tipo === 'simnao') ks.push(c.chave + '_qual');
+      if (c.tipo === 'varias') ks.push(c.chave + '_outros');
+    }));
+    CAMPOS_PROF[t] = ks;
+  });
+  const temParteProf = (t) => CAMPOS_PROF[t].length > 0;
+  const faltaProf = (f) => temParteProf(f.tipo) && !CAMPOS_PROF[f.tipo].some((k) => String(f[k] || '').trim());
 
   // ---------- classificação na fila ----------
   // Sugestão a partir do que foi anotado. Quem faz a triagem confirma ou troca.
@@ -215,7 +231,8 @@
     if (f.idade) det.push(esc(f.idade) + ' anos');
     if (f.pa_max) det.push('PA ' + esc(f.pa_max) + 'x' + esc(f.pa_min || '?'));
     const nv = NIVEIS[f.urgencia];
-    const tags = (nv && f.urgencia !== 'normal' ? `<span class="etiqueta urg-${f.urgencia}">${nv.nome}</span>` : '') + etiquetasFila(f);
+    const tags = (nv && f.urgencia !== 'normal' ? `<span class="etiqueta urg-${f.urgencia}">${nv.nome}</span>` : '') + etiquetasFila(f) +
+      (faltaProf(f) ? '<span class="etiqueta pend">Falta parte do profissional</span>' : '');
     return `<div class="linha">
       <div class="data"><b>${esc(f.numero)}</b><small>${esc(horaDe(f))}</small></div>
       <div class="info" role="button" tabindex="0" data-abrir="${esc(f.tipo)}|${esc(f.id)}" aria-label="Abrir ficha de ${esc(f.nome)}">
@@ -270,7 +287,10 @@
       el('progresso').querySelector('.barra').hidden = false;
       el('barra').style.width = daArea.length ? (feitos.length / daArea.length * 100) + '%' : '0';
       const e = espera.filter(passaBusca), fe = feitos.filter(passaBusca);
-      if (e.length) html += bloco('Na fila · ' + e.length + ' · urgentes primeiro, depois ordem de chegada', e, (f) => linhaFicha(f, `<button type="button" class="quero" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|atendido">Atender</button>`));
+      const botaoAtender = (f) => temParteProf(f.tipo)
+        ? `<button type="button" class="quero" data-prof="${esc(f.tipo)}|${esc(f.id)}">Atender</button>`
+        : `<button type="button" class="quero" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|atendido">Atender</button>`;
+      if (e.length) html += bloco('Na fila · ' + e.length + ' · urgentes primeiro, depois ordem de chegada', e, (f) => linhaFicha(f, botaoAtender(f)));
       if (fe.length) html += bloco('Atendidos · ' + fe.length, fe, (f) => linhaFicha(f, `<button type="button" class="voce" data-marcar="${esc(f.tipo)}|${esc(f.id)}|${a}|aguardando">Atendido</button>`));
       if (!html) html = `<p class="vazio">${busca ? 'Ninguém encontrado.' : 'Ninguém na fila de ' + esc(AREA[a].nome) + ' hoje.'}</p>`;
     }
@@ -298,6 +318,8 @@
   lista.addEventListener('click', (ev) => {
     const m = ev.target.closest('[data-marcar]');
     if (m) { const [t, id, a, st] = m.dataset.marcar.split('|'); marcar(t, id, a, st); return; }
+    const pr = ev.target.closest('[data-prof]');
+    if (pr) { const [t, id] = pr.dataset.prof.split('|'); abrir(t, achar(t, id), 'profissional'); return; }
     const a = ev.target.closest('[data-abrir]');
     if (a) { const [t, id] = a.dataset.abrir.split('|'); abrir(t, achar(t, id)); }
   });
@@ -390,26 +412,42 @@
 
   function desenharFormulario() {
     const f = FORMS[tipoAberto];
-    let n = 0;
-    corpo.innerHTML = f.secoes.map((s) => {
-      n++;
-      const num = s.extra ? 'Fila' : (s.numero || d2(n));
+    const secao = (s) => {
+      const num = s.extra ? 'Fila' : (s.numero || d2(f.secoes.indexOf(s) + 1));
       return `<section class="secao-ficha">
         <h3><span class="num">${num}</span>${esc(s.titulo)}</h3>
         ${s.dica ? `<p class="dica">${esc(s.dica)}</p>` : ''}
         <div class="campos">${s.campos.map(htmlCampo).join('')}</div>
       </section>`;
-    }).join('') + (tipoAberto === 'odonto' && !aberta ? '<p class="dica" style="margin-top:12px">Ao salvar, a pessoa entra na fila da Odontologia.</p>' : '');
+    };
+    const triagem = f.secoes.filter((s) => !s.depois), prof = f.secoes.filter((s) => s.depois);
+    const nomesProf = prof.map((s) => s.numero + ' ' + s.titulo).join(', ');
+    let h;
+    if (modo === 'novo') {
+      h = triagem.map(secao).join('');
+      if (prof.length) h += `<p class="aviso-texto" style="margin-top:16px">Fica para o profissional, depois do atendimento: ${esc(nomesProf)}. Ele abre esta ficha pela aba <b>Fila</b>, em ${esc(f.setores.map((s) => s.nome).join(', '))}.</p>`;
+      else if (f.setores.some((s) => s.sempre)) h += '<p class="dica" style="margin-top:12px">Ao salvar, a pessoa entra na fila.</p>';
+    } else if (modo === 'profissional') {
+      h = `<details class="resumo-triagem"><summary>Triagem inicial · toque para ver ou corrigir</summary>${triagem.map(secao).join('')}</details>` +
+        '<p class="faixa-prof">Parte do profissional</p>' + prof.map(secao).join('');
+    } else {
+      h = triagem.map(secao).join('') + (prof.length ? '<p class="faixa-prof">Parte do profissional · depois do atendimento</p>' + prof.map(secao).join('') : '');
+    }
+    corpo.innerHTML = h;
   }
 
-  function abrir(tipo, f) {
+  function abrir(tipo, f, qualModo) {
     tipoAberto = tipo;
     aberta = f || null;
+    modo = qualModo || (f ? 'editar' : 'novo');
     valores = {};
     if (f) FORMS[tipo].colunas.forEach((c) => { valores[c] = f[c] || ''; });
     else FORMS[tipo].secoes.forEach((s) => s.campos.forEach((c) => { if (c.tipo === 'data' && c.hoje) valores[c.chave] = hojeISO(); }));
     el('titulo-ficha').textContent = FORMS[tipo].titulo + (f ? ' · Nº ' + f.numero : '');
-    el('sub-ficha').textContent = f ? 'Criada ' + (deHoje(f) ? 'hoje' : diaDe(f).split('-').reverse().join('/')) + ' às ' + horaDe(f) : 'Preencha o que quiser. Só o nome é obrigatório.';
+    el('sub-ficha').textContent = modo === 'profissional' ? (f.nome || '') + ' · parte do profissional'
+      : f ? 'Criada ' + (deHoje(f) ? 'hoje' : diaDe(f).split('-').reverse().join('/')) + ' às ' + horaDe(f) : 'Preencha o que quiser. Só o nome é obrigatório.';
+    el('salvar-ficha').textContent = modo === 'profissional' ? 'Salvar e concluir atendimento' : 'Salvar ficha';
+    el('salvar-so').hidden = modo !== 'profissional';
     el('excluir-ficha').hidden = !f;
     el('erro-ficha').textContent = '';
     urgManual = !!(f && f.urgencia);
@@ -418,6 +456,7 @@
     corpo.scrollTop = 0;
     dialogo.showModal();
     if (!f) setTimeout(() => { const i = corpo.querySelector('[data-k="nome"]'); if (i) i.focus(); }, 60);
+    else setTimeout(() => { corpo.scrollTop = 0; }, 30); // abre sempre do começo
   }
 
   async function fecharFicha() {
@@ -506,8 +545,10 @@
     return campos;
   }
 
-  el('form-ficha').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
+  el('form-ficha').addEventListener('submit', (ev) => { ev.preventDefault(); salvar(modo === 'profissional'); });
+  el('salvar-so').addEventListener('click', () => salvar(false));
+
+  async function salvar(concluir) {
     if (!String(valores.nome || '').trim()) {
       el('erro-ficha').textContent = 'Preencha pelo menos o nome.';
       const i = corpo.querySelector('[data-k="nome"]');
@@ -517,9 +558,11 @@
     fixarUrgencia();
     const campos = mudancas();
     if (!aberta) FORMS[tipoAberto].setores.forEach((s) => { if (s.sempre) campos['fila_' + s.id] = 'aguardando'; });
+    // Profissional concluiu: dá baixa na fila da(s) área(s) desta ficha.
+    if (concluir) FORMS[tipoAberto].setores.forEach((s) => { if (aberta['fila_' + s.id] && aberta['fila_' + s.id] !== 'atendido') campos['fila_' + s.id] = 'atendido'; });
     if (aberta && !Object.keys(campos).length) { dialogo.close(); return; }
-    const b = el('salvar-ficha');
-    b.disabled = true; b.textContent = 'Salvando…';
+    const b = el('salvar-ficha'), textoB = b.textContent;
+    b.disabled = true; el('salvar-so').disabled = true; b.textContent = 'Salvando…';
     el('erro-ficha').textContent = '';
     try {
       const j = await enviar('salvar', { tipo: tipoAberto, id: aberta ? aberta.id : '', campos: campos, ordem: FORMS[tipoAberto].colunas });
@@ -527,7 +570,8 @@
         receber(j);
         dialogo.close();
         const filas = FORMS[tipoAberto].setores.filter((s) => j.ficha['fila_' + s.id] === 'aguardando').map((s) => s.nome);
-        toast(aberta ? `Ficha Nº ${j.ficha.numero} salva` : `Ficha Nº ${j.ficha.numero} · ${j.ficha.nome}` + (filas.length ? ` · fila: ${filas.join(', ')}` : ''));
+        toast(concluir ? `Nº ${j.ficha.numero} · ${j.ficha.nome}: atendimento concluído`
+          : aberta ? `Ficha Nº ${j.ficha.numero} salva` : `Ficha Nº ${j.ficha.numero} · ${j.ficha.nome}` + (filas.length ? ` · fila: ${filas.join(', ')}` : ''));
       } else {
         receber(j);
         el('erro-ficha').textContent = msgErro(j);
@@ -535,9 +579,9 @@
     } catch (e) {
       el('erro-ficha').textContent = 'Não salvou: sem conexão. O que você digitou continua aqui, tente de novo.';
     } finally {
-      b.disabled = false; b.textContent = 'Salvar ficha';
+      b.disabled = false; el('salvar-so').disabled = false; b.textContent = textoB;
     }
-  });
+  }
 
   el('excluir-ficha').addEventListener('click', async () => {
     if (!aberta) return;

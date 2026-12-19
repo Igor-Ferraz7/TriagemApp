@@ -662,3 +662,10 @@ input[type="date"] { min-height: 44px; }
 .opcao.urg-urgente[aria-pressed="true"] { border-color: var(--perigo-borda); background: var(--perigo-fundo-forte); color: var(--erro); }
 .opcao.urg-prioritario[aria-pressed="true"] { border-color: var(--aviso-borda); background: var(--aviso-fundo-forte); color: var(--aviso-texto); }
 .opcao.urg-normal[aria-pressed="true"] { border-color: var(--borda-campo); background: var(--neutro-fundo); color: var(--texto); }
+
+/* Parte do profissional (depois do atendimento) */
+.etiqueta.pend { background: var(--marca-fundo); color: var(--marca-texto); border-color: transparent; }
+.faixa-prof { margin: 22px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--ok-fundo); color: var(--ok-texto); font-size: 14px; font-weight: 500; }
+.resumo-triagem { margin-top: 12px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 12px; }
+.resumo-triagem > summary { padding: 12px 0; font-size: 15px; font-weight: 500; cursor: pointer; }
+.resumo-triagem[open] { padding-bottom: 8px; }

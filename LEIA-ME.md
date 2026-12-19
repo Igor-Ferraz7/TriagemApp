@@ -66,6 +66,10 @@ No repositório da página: **Settings → Pages → Branch: main, pasta / (root
 
 - **Nova ficha:** toque em **Triagem geral** ou **Anamnese odontológica** e preencha o que quiser. Só o nome é obrigatório. Opções marcadas por engano: toque de novo para desmarcar.
 - **Triagem geral:** em **Atendimento**, marque MED, FISIO e/ou PSICO. A pessoa entra na fila dessas áreas.
+- **Anamnese odontológica em duas etapas:**
+  1. Na triagem inicial aparecem só as seções 01 a 04 (e a classificação na fila). Ao salvar, a pessoa entra na fila da Odontologia.
+  2. Depois do atendimento, o profissional vai em **Fila → Odontologia** e toca em **Atender**. Abre a parte dele: 05 Consentimento, 06 Avaliação odontológica e 07 Conduta. A triagem inicial fica recolhida no topo, para consultar ou corrigir. **Salvar e concluir atendimento** grava e dá baixa na fila; **Só salvar** grava sem dar baixa.
+  - Na lista de fichas, a etiqueta **Falta parte do profissional** mostra quem ainda não teve as seções 05 a 07 preenchidas.
 - **Fichas:** lista de todas as fichas por dia, com busca por nome, número ou telefone. Toque para abrir, completar ou corrigir.
 - **Fila:** escolha a área. Aparece quem está esperando (por ordem de número) e quem já foi atendido. **Atender** dá baixa; tocar em **Atendido** devolve para a fila.
 - A lista se atualiza sozinha a cada 20 segundos.

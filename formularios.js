@@ -9,6 +9,7 @@
 //   marcar   uma caixinha só
 //   aviso    texto fixo, sem campo
 //   setores  as áreas da fila (cada uma vira status na fila)
+//   (seção com depois: true fica para o profissional, depois do atendimento; não aparece na triagem inicial)
 //   urgencia classificação na fila (sugerida pelos sinais; quem faz a triagem confirma ou troca)
 
 window.FORMULARIOS = {
@@ -104,7 +105,12 @@ window.FORMULARIOS = {
         ]
       },
       {
-        numero: '05', titulo: 'Consentimento',
+        titulo: 'Classificação na fila',
+        extra: true,
+        campos: [{ chave: 'urgencia', tipo: 'urgencia' }]
+      },
+      {
+        numero: '05', titulo: 'Consentimento', depois: true,
         campos: [
           { tipo: 'aviso', texto: 'Declaro que forneci informações verdadeiras sobre minha saúde e autorizo a realização dos procedimentos que foram explicados e aceitos por mim.' },
           { chave: 'consentimento', rotulo: 'Paciente ou responsável concordou', tipo: 'marcar' },
@@ -112,25 +118,20 @@ window.FORMULARIOS = {
         ]
       },
       {
-        numero: '06', titulo: 'Avaliação odontológica',
+        numero: '06', titulo: 'Avaliação odontológica', depois: true,
         campos: [
           { chave: 'avaliacao', rotulo: 'Avaliação', tipo: 'varias', semRotulo: true, opcoes: ['Cárie', 'Restaurações', 'Dentes ausentes', 'Fratura dentária', 'Cálculo/tártaro', 'Inflamação gengival', 'Necessidade de extração', 'Necessidade de encaminhamento'] },
           { chave: 'avaliacao_obs', rotulo: 'Observações', tipo: 'area', linhas: 4 }
         ]
       },
       {
-        numero: '07', titulo: 'Conduta / procedimentos realizados',
+        numero: '07', titulo: 'Conduta / procedimentos realizados', depois: true,
         campos: [
           { chave: 'conduta', rotulo: 'Conduta', tipo: 'varias', semRotulo: true, opcoes: ['Orientação de higiene bucal', 'Profilaxia', 'Aplicação de flúor', 'Restauração', 'Extração', 'Encaminhamento', 'Outros:'] },
           { chave: 'conduta_obs', rotulo: 'Observações / encaminhamento', tipo: 'area', linhas: 4 },
           { chave: 'profissional', rotulo: 'Profissional responsável', tipo: 'texto' },
           { chave: 'assinatura_profissional', rotulo: 'Assinatura', tipo: 'texto', dica: 'Nome ou registro do profissional' }
         ]
-      },
-      {
-        titulo: 'Classificação na fila',
-        extra: true,
-        campos: [{ chave: 'urgencia', tipo: 'urgencia' }]
       }
     ]
   }
