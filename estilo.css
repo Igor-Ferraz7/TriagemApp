@@ -1,0 +1,581 @@
+:root {
+  color-scheme: light;
+  --fundo: #ffffff;
+  --fundo-elevado: #ffffff;      /* janelas e listas que abrem por cima */
+  --neutro-fundo: #f5f6f8;       /* realce cinza: passar o mouse, avisos neutros */
+  --texto: #14161a;
+  --texto-2: #374151;            /* texto corrido mais leve (orientações, cartões) */
+  --suave: #5f6673;
+  --linha: #eceef1;
+  --borda-campo: #d9dce1;
+  --destaque: #2563eb;           /* fundo dos botões azuis (texto branco por cima) */
+  --destaque-escuro: #1d4ed8;
+  --destaque-texto: #2563eb;     /* azul usado como texto ou ícone sobre o fundo */
+  --anel: rgba(37, 99, 235, 0.15);
+  --info-fundo: #f1f5ff;
+  --info-fundo-forte: #e2ebfe;
+  --info-borda: #bfd3fb;
+  --info-texto: #1d4ed8;
+  --info-texto-forte: #1e3a8a;
+  --ok-fundo: #e3f5ea;
+  --ok-fundo-forte: #cfeedd;
+  --ok-texto: #17663a;
+  --ok-barra: #22a05a;
+  --marca-fundo: #fef3c7;
+  --marca-texto: #8a5a00;
+  --aviso-fundo: #fff7ed;
+  --aviso-fundo-forte: #ffedd5;
+  --aviso-borda: #fcd9a8;
+  --aviso-texto: #9a4a07;
+  --perigo-fundo: #fef3f2;
+  --perigo-fundo-forte: #fde4e1;
+  --perigo-borda: #f3c1bd;
+  --erro: #b42318;
+  --sombra-leve: rgba(20, 22, 26, 0.06);
+  --sombra-media: rgba(20, 22, 26, 0.12);
+  --sombra-forte: rgba(20, 22, 26, 0.25);
+  --veu: rgba(20, 22, 26, 0.45);
+}
+
+/* Modo escuro. O tema.js põe data-tema="escuro" quando o aparelho está no escuro
+   (ou quando a pessoa escolheu pelo botão), antes de a página aparecer. */
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #121418;
+  --fundo-elevado: #1a1d22;
+  --neutro-fundo: #1c2026;
+  --texto: #e6e8eb;
+  --texto-2: #c4c9d0;
+  --suave: #9aa2ad;
+  --linha: #2a2f37;
+  --borda-campo: #646c78;
+  --destaque: #2563eb;
+  --destaque-escuro: #1d4ed8;
+  --destaque-texto: #7aa7ff;
+  --anel: rgba(122, 167, 255, 0.3);
+  --info-fundo: #16203a;
+  --info-fundo-forte: #1d2b4d;
+  --info-borda: #2e4677;
+  --info-texto: #a9c4ff;
+  --info-texto-forte: #cddcff;
+  --ok-fundo: #11291b;
+  --ok-fundo-forte: #173823;
+  --ok-texto: #7ddc9f;
+  --ok-barra: #2fb36a;
+  --marca-fundo: #2f2510;
+  --marca-texto: #f5c96a;
+  --aviso-fundo: #2b1e0d;
+  --aviso-fundo-forte: #36270f;
+  --aviso-borda: #5a3f17;
+  --aviso-texto: #f6b562;
+  --perigo-fundo: #2a1615;
+  --perigo-fundo-forte: #3a1d1b;
+  --perigo-borda: #6b2b27;
+  --erro: #f2837a;
+  --sombra-leve: rgba(0, 0, 0, 0.3);
+  --sombra-media: rgba(0, 0, 0, 0.45);
+  --sombra-forte: rgba(0, 0, 0, 0.6);
+  --veu: rgba(0, 0, 0, 0.6);
+}
+
+* { box-sizing: border-box; }
+/* Elemento escondido fica escondido, mesmo que uma regra própria diga display: flex. */
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--destaque-texto);
+  outline-offset: 2px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 16px calc(48px + env(safe-area-inset-bottom));
+}
+/* No celular o painel não existe como caixa: os itens dele entram direto na coluna,
+   e as orientações vão para o fim, depois da lista. No PC ele vira a coluna lateral. */
+.painel { display: contents; }
+.orientacoes { order: 1; }
+
+.topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+h1 { font-size: 24px; font-weight: 500; margin: 0; line-height: 1.15; letter-spacing: -0.01em; }
+.mes { margin: 2px 0 0; color: var(--suave); font-size: 14px; }
+
+.icone {
+  width: 40px; height: 40px; flex: none;
+  display: grid; place-items: center;
+  border: 1px solid var(--linha); border-radius: 12px;
+  background: var(--fundo); color: var(--texto);
+}
+.icone.girando svg { animation: girar 0.8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+
+.aviso-demo {
+  margin: 14px 0 0; padding: 10px 12px; border-radius: 12px;
+  font-size: 13px; background: var(--marca-fundo); color: var(--marca-texto);
+}
+
+.campo-nome { display: block; margin-top: 18px; }
+.campo-nome label { display: block; font-size: 13px; color: var(--suave); margin-bottom: 6px; }
+
+/* Campo de nome com a lista de nomes salvos logo abaixo. */
+.combo { position: relative; }
+.combo input { padding-right: 44px; }
+.combo-seta {
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--suave);
+}
+.sugestoes {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0;
+  max-height: 280px; overflow-y: auto;
+  margin: 0; padding: 6px; list-style: none;
+  background: var(--fundo-elevado); border: 1px solid var(--linha); border-radius: 12px;
+  box-shadow: 0 8px 24px var(--sombra-media);
+}
+.sugestoes-grupo { padding: 8px 10px 4px; font-size: 12px; color: var(--suave); }
+.sugestao {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 40px; padding: 8px 10px; border-radius: 8px;
+  font-size: 15px; cursor: pointer;
+}
+.sugestao.ativa, .sugestao:hover { background: var(--info-fundo); }
+.sugestao small { font-size: 12px; color: var(--suave); white-space: nowrap; }
+.sugestao .seu { color: var(--ok-texto); }
+
+/* Ligar o nome a outro aparelho: link discreto para quem já usa, caixa com código para quem chega. */
+.vinculo { margin: 0 0 6px; font-size: 13px; }
+.link {
+  padding: 0; border: 0; background: none;
+  color: var(--destaque-texto); font-size: 13px; text-decoration: underline; text-underline-offset: 2px;
+}
+.vinculo-caixa {
+  padding: 12px; border-radius: 12px;
+  background: var(--info-fundo); color: var(--info-texto-forte);
+}
+.vinculo-caixa.alerta { background: var(--marca-fundo); color: var(--marca-texto); }
+.vinculo-caixa p { margin: 0; }
+.vinculo-caixa b { font-weight: 500; }
+.vinculo-caixa p + p, .vinculo-caixa p + .vinculo-linha, .vinculo-linha + p { margin-top: 8px; }
+.codigo-grande { display: block; margin: 6px 0; font-size: 28px; font-weight: 500; letter-spacing: 0.12em; color: var(--texto); }
+.vinculo-linha { display: flex; gap: 8px; }
+.vinculo-linha input { flex: 1; min-width: 0; height: 40px; letter-spacing: 0.15em; }
+.vinculo-linha button {
+  height: 40px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: var(--destaque); color: #fff; font-size: 14px; font-weight: 500;
+}
+.vinculo-erro { color: var(--erro); }
+.vinculo small { display: block; margin-top: 8px; font-size: 12px; }
+input {
+  width: 100%; height: 44px; padding: 0 14px;
+  border: 1px solid var(--borda-campo); border-radius: 12px;
+  font: inherit; font-size: 16px; color: var(--texto); background: var(--fundo);
+}
+input:focus { border-color: var(--destaque); outline: none; box-shadow: 0 0 0 3px var(--anel); }
+input::placeholder { color: var(--suave); opacity: 1; }
+.erro { color: var(--erro); font-size: 13px; min-height: 18px; margin: 4px 0 0; }
+
+.filtros {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; gap: 8px; overflow-x: auto;
+  margin: 0 -16px; padding: 10px 16px;
+  background: var(--fundo);
+  scrollbar-width: none;
+}
+.filtros::-webkit-scrollbar { display: none; }
+.filtro {
+  height: 34px; padding: 0 14px; white-space: nowrap;
+  border: 1px solid var(--linha); border-radius: 999px;
+  background: var(--fundo); color: var(--texto); font-size: 14px;
+}
+.filtro[aria-pressed="true"] { background: var(--texto); border-color: var(--texto); color: var(--fundo); }
+/* O sino fica na barra de filtros, que acompanha a rolagem no celular: sempre à mão. */
+.filtro-sino { width: 34px; height: 34px; margin-left: auto; border-radius: 999px; }
+
+.progresso { margin-top: 4px; }
+.progresso-texto { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--suave); }
+.barra { height: 6px; margin-top: 6px; border-radius: 3px; background: var(--linha); overflow: hidden; }
+#barra { height: 100%; width: 0; border-radius: 3px; background: var(--destaque); transition: width 0.4s ease; }
+
+.semana { scroll-margin-top: 60px; }
+.semana-titulo {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 22px 0 2px; font-size: 13px; color: var(--suave);
+}
+.marca {
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 500;
+  background: var(--marca-fundo); color: var(--marca-texto);
+}
+
+.linha { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--linha); }
+.linha.passado { opacity: 0.5; }
+.data { width: 38px; flex: none; text-align: center; line-height: 1.1; }
+.data b { display: block; font-size: 19px; font-weight: 500; }
+.data small { font-size: 12px; color: var(--suave); }
+.linha.hoje .data b { color: var(--destaque-texto); }
+.info { flex: 1; min-width: 0; }
+.titulo { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 500; }
+.ponto { width: 8px; height: 8px; flex: none; border-radius: 50%; }
+.detalhe { margin-top: 1px; font-size: 13px; color: var(--suave); }
+
+.acao { flex: none; }
+.quero, .voce {
+  height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  font-size: 14px; font-weight: 500;
+}
+.quero { background: var(--destaque); color: #fff; }
+.quero:active { background: var(--destaque-escuro); }
+.voce { background: var(--ok-fundo); color: var(--ok-texto); }
+.quero:disabled, .voce:disabled { opacity: 0.6; cursor: default; }
+.quem {
+  display: inline-block; max-width: 130px; padding: 6px 12px;
+  border: 1px solid var(--linha); border-radius: 999px;
+  font-size: 13px; color: var(--suave);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sem-ninguem { font-size: 13px; color: var(--suave); }
+
+.vazio { padding: 28px 0; text-align: center; color: var(--suave); font-size: 14px; }
+
+/* ---------- Culto recolhido (três funções) ---------- */
+.grupo { border-bottom: 1px solid var(--linha); }
+.grupo-topo {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px 0; border: 0; background: none; color: inherit; text-align: left;
+}
+.grupo.passado .grupo-topo, .grupo.passado .grupo-funcoes { opacity: 0.5; }
+.grupo.hoje .data b { color: var(--destaque-texto); }
+.grupo-contagem { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--suave); }
+.grupo-barra { display: flex; gap: 4px; margin-top: 6px; }
+.grupo-barra span { width: 26px; height: 5px; border-radius: 3px; background: var(--linha); }
+.grupo-barra span.ocupada { background: var(--destaque); }
+.grupo-barra span.sua { background: var(--ok-barra); }
+.grupo-voce { margin-top: 4px; font-size: 12px; color: var(--ok-texto); }
+.grupo-seta { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 8px; color: var(--suave); transition: transform 0.2s ease; }
+.grupo.aberto .grupo-seta { transform: rotate(180deg); }
+.grupo-funcoes { padding: 0 0 8px 50px; }
+.funcao { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.funcao + .funcao { border-top: 1px dashed var(--linha); }
+.funcao-icone {
+  display: grid; place-items: center; width: 30px; height: 30px; flex: none;
+  border-radius: 8px; background: var(--info-fundo); color: var(--destaque-texto);
+}
+.funcao-nome { font-size: 14px; }
+@media (hover: hover) { .grupo-topo:hover .grupo-seta { background: var(--neutro-fundo); } }
+@media (max-width: 380px) { .grupo-funcoes { padding-left: 12px; } }
+
+.orientacoes { margin-top: 28px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 12px; }
+.orientacoes summary { padding: 12px 0; font-weight: 500; cursor: pointer; }
+.orientacoes ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; color: var(--texto-2); }
+.orientacoes li + li { margin-top: 6px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 32px); padding: 12px 16px; border-radius: 12px;
+  background: var(--texto); color: var(--fundo); font-size: 14px;
+  opacity: 0; pointer-events: none;
+  z-index: 30; /* por cima da barra de ações em massa e da lista de nomes */
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.toast.ver { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Botões e campos gerais ---------- */
+.topo-acoes { display: flex; gap: 8px; }
+.icone.ativo { color: var(--destaque-texto); border-color: var(--info-borda); background: var(--info-fundo); }
+.icone.pequeno { width: 32px; height: 32px; border-radius: 8px; }
+a.icone { text-decoration: none; }
+/* Botão de tema: mostra a lua no claro (vai para o escuro) e o sol no escuro. */
+.tema-sol { display: none; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:root[data-tema="escuro"] .tema-sol { display: block; }
+:root[data-tema="escuro"] .tema-lua { display: none; }
+
+.botao-primario, .botao-secundario, .botao-perigo {
+  height: 44px; padding: 0 18px; border-radius: 12px; font-size: 15px;
+}
+.botao-primario { border: 0; background: var(--destaque); color: #fff; font-weight: 500; }
+.botao-secundario { border: 1px solid var(--borda-campo); background: var(--fundo); color: var(--texto); }
+.botao-perigo { border: 1px solid var(--perigo-borda); background: var(--fundo); color: var(--erro); }
+.botao-primario:disabled, .botao-secundario:disabled, .botao-perigo:disabled { opacity: 0.5; cursor: default; }
+
+select {
+  height: 44px; padding: 0 12px;
+  border: 1px solid var(--borda-campo); border-radius: 12px;
+  font: inherit; font-size: 16px; color: var(--texto); background: var(--fundo);
+}
+select:focus { border-color: var(--destaque); outline: none; box-shadow: 0 0 0 3px var(--anel); }
+
+/* Botão para a área do responsável: discreto, no fim do painel. */
+.botao-adm {
+  order: 2; align-self: flex-start; justify-self: start;
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 16px; padding: 8px 14px;
+  border: 1px solid var(--linha); border-radius: 999px;
+  font-size: 14px; color: var(--suave); text-decoration: none;
+}
+
+/* ---------- Janela (lembretes, edição de tarefa) ---------- */
+.dialogo {
+  width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
+  padding: 0; border: 0; border-radius: 16px;
+  color: var(--texto); background: var(--fundo-elevado);
+  box-shadow: 0 20px 60px var(--sombra-forte);
+}
+.dialogo[open] { display: flex; flex-direction: column; }
+.dialogo > form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.dialogo::backdrop { background: var(--veu, rgba(20, 22, 26, 0.45)); } /* iOS 16 não passa variáveis ao ::backdrop */
+.dialogo-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 14px 6px 20px; }
+.dialogo-topo h2 { margin: 0; font-size: 20px; font-weight: 500; }
+.dialogo-corpo { padding: 4px 20px 12px; overflow-y: auto; }
+.dialogo-acoes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 12px 20px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--linha);
+}
+/* No celular a janela sobe de baixo, ocupando a largura toda. */
+@media (max-width: 599px) {
+  .dialogo { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+}
+
+.status { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--neutro-fundo); font-size: 14px; }
+.status.ok { background: var(--ok-fundo); color: var(--ok-texto); }
+.status.alerta { background: var(--marca-fundo); color: var(--marca-texto); }
+.aviso-notificacao { padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; font-size: 13px; color: var(--texto-2); }
+.aviso-notificacao p { margin: 0; }
+.aviso-notificacao ul { margin: 6px 0 0; padding-left: 18px; }
+.aviso-notificacao li + li { margin-top: 4px; }
+.aviso-notificacao b, .dialogo b { font-weight: 500; }
+.subtitulo { margin: 18px 0 2px; font-size: 16px; font-weight: 500; }
+.dica { margin: 0 0 10px; font-size: 13px; color: var(--suave); }
+.sucesso { margin: 4px 0 0; font-size: 13px; color: var(--ok-texto); }
+.sucesso:empty { display: none; }
+
+.regras { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.regra { padding: 10px 12px; border: 1px solid var(--linha); border-radius: 12px; }
+.regra-topo { display: flex; align-items: center; gap: 8px; }
+.regra-topo select { flex: 1; min-width: 0; }
+.regra-campos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.regra-campos input[type="number"] { width: 76px; }
+.regra-campos input[type="time"] { width: 140px; }
+.regra-campos small { flex-basis: 100%; font-size: 12px; color: var(--suave); }
+
+/* ---------- Área do responsável ---------- */
+.app.adm { display: block; max-width: 860px; }
+.adm-entrar { max-width: 360px; margin-top: 24px; }
+.adm-entrar label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--suave); }
+.adm-entrar .botao-primario { width: 100%; margin-top: 12px; }
+.adm-abas { display: flex; gap: 8px; margin: 20px 0 4px; overflow-x: auto; }
+.adm-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.adm-barra p { margin: 0; font-size: 13px; color: var(--suave); }
+/* As linhas têm 8px de folga dos lados (compensados na margem) para o destaque de "marcada" não encostar no texto. */
+.adm-linha { display: flex; align-items: flex-start; gap: 12px; margin: 0 -8px; padding: 12px 8px; border-bottom: 1px solid var(--linha); }
+.adm-linha.selecionada { background: var(--info-fundo); }
+/* Culto na área do responsável: uma cabeça (marca as três) e as funções logo abaixo, com o ícone no lugar da data. */
+.adm-grupo-topo { display: flex; align-items: flex-start; gap: 12px; margin: 0 -8px; padding: 12px 8px 6px; }
+.adm-funcao { border-bottom-style: dashed; }
+.adm-funcao .data { display: grid; place-items: center; }
+.adm-funcao .titulo { font-weight: 400; }
+.adm-funcao + .adm-linha:not(.adm-funcao), .adm-funcao + .adm-grupo-topo { border-top: 1px solid var(--linha); }
+.bloco-funcoes { padding: 12px; border: 1px solid var(--linha); border-radius: 12px; }
+.rotulo-funcoes { margin: 0 0 8px; font-size: 13px; color: var(--suave); }
+.form-grade .bloco-funcoes .funcao-prazo { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 0; font-size: 14px; color: var(--texto); }
+.funcao-prazo span:nth-child(2) { flex: 1; min-width: 0; }
+.funcao-prazo input { width: 130px; flex: none; }
+/* Celular: os botões descem para baixo do texto, alinhados com o nome da tarefa (caixa 28 + data 38 + espaços). */
+@media (max-width: 599px) {
+  .adm-linha { flex-wrap: wrap; }
+  .adm-linha .adm-acoes { flex: 1 1 100%; max-width: none; justify-content: flex-start; padding-left: 90px; }
+  #lista-pessoas .adm-linha .adm-acoes { padding-left: 0; }
+}
+.adm-linha .info { padding-top: 2px; }
+.adm-linha .quem-adm { margin-top: 4px; font-size: 13px; color: var(--ok-texto); }
+.adm-linha .quem-adm.vazio-adm { color: var(--suave); }
+.adm-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 50%; }
+.mini {
+  height: 32px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--borda-campo); background: var(--fundo);
+  font-size: 13px; color: var(--texto);
+}
+.mini { display: inline-flex; align-items: center; gap: 5px; }
+/* Cores pela consequência: azul muda, laranja libera a vaga, vermelho apaga. */
+.mini.editar { border-color: var(--info-borda); background: var(--info-fundo); color: var(--info-texto); }
+.mini.tirar { border-color: var(--aviso-borda); background: var(--aviso-fundo); color: var(--aviso-texto); }
+.mini.perigo { border-color: var(--perigo-borda); background: var(--perigo-fundo); color: var(--erro); }
+
+/* Caixas de marcar (o estilo geral de input deixaria com 44px de altura). */
+input[type="checkbox"] { width: 20px; height: 20px; margin: 0; padding: 0; flex: none; accent-color: var(--destaque); cursor: pointer; }
+/* No escuro o Chrome pinta o traço do "parcial" em cinza-escuro sobre o azul; com o azul claro ele aparece. */
+:root[data-tema="escuro"] input[type="checkbox"] { accent-color: var(--destaque-texto); }
+.sel-tarefa { display: flex; align-items: center; justify-content: center; width: 28px; min-height: 40px; flex: none; cursor: pointer; }
+.marcar-semana { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--texto); cursor: pointer; }
+.marcar-semana input { width: 18px; height: 18px; }
+.adm-semana .semana-titulo { margin-top: 20px; }
+
+.barra-massa {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 12px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--fundo); border-top: 1px solid var(--linha);
+  box-shadow: 0 -6px 16px var(--sombra-leve);
+  font-size: 14px; font-weight: 500;
+}
+.barra-massa[hidden] { display: none; }
+.barra-massa-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.barra-massa .mini { height: 36px; padding: 0 12px; font-size: 14px; }
+@media (min-width: 720px) {
+  .barra-massa { margin: 12px 0 0; border: 1px solid var(--linha); border-radius: 12px; bottom: 16px; }
+}
+.cartao { margin-top: 16px; padding: 16px; border: 1px solid var(--linha); border-radius: 16px; }
+.cartao h2 { margin: 0 0 6px; font-size: 17px; font-weight: 500; }
+.cartao p { margin: 0 0 12px; font-size: 14px; color: var(--texto-2); }
+.cartao ol { margin: 0 0 4px; padding-left: 20px; font-size: 14px; color: var(--texto-2); }
+.cartao .erro { margin: 4px 0 12px; color: var(--erro); }
+.cartao code { font-size: 13px; background: var(--neutro-fundo); padding: 1px 5px; border-radius: 4px; }
+.form-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.form-grade .campo label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--suave); }
+.form-grade .inteiro { grid-column: 1 / -1; }
+.form-grade select { width: 100%; }
+
+/* Mouse: realce ao passar por cima (no celular não existe "passar por cima"). */
+@media (hover: hover) {
+  .quero:hover { background: var(--destaque-escuro); }
+  .voce:hover { background: var(--ok-fundo-forte); }
+  .filtro:hover:not([aria-pressed="true"]), .icone:hover, .botao-secundario:hover, .mini:hover, .botao-adm:hover { background: var(--neutro-fundo); }
+  .botao-perigo:hover, .mini.perigo:hover { background: var(--perigo-fundo-forte); }
+  .mini.editar:hover { background: var(--info-fundo-forte); }
+  .mini.tirar:hover { background: var(--aviso-fundo-forte); }
+  .botao-primario:hover:not(:disabled) { background: var(--destaque-escuro); }
+}
+
+/* Tablet: cada semana vira um cartão, e o nome fica ao lado dos filtros. */
+@media (min-width: 720px) {
+  .app { max-width: 760px; padding: 32px 32px 64px; }
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: row dense; /* deixa os filtros subirem para a linha do nome */
+    column-gap: 16px;
+    align-items: start;
+  }
+  .topo, .aviso-demo, .erro, .vinculo, .progresso, .lista, .orientacoes, .botao-adm { grid-column: 1 / -1; }
+  .campo-nome { grid-column: 1; }
+  .filtros { grid-column: 2; align-self: end; position: static; margin: 0; padding: 0; }
+  h1 { font-size: 28px; }
+  .filtro { height: 44px; padding: 0 16px; }
+  .filtro-sino { width: 44px; height: 44px; }
+  .progresso { margin-top: 4px; }
+
+  .semana {
+    margin-top: 16px; padding: 4px 20px;
+    border: 1px solid var(--linha); border-radius: 16px;
+  }
+  .semana-titulo { margin: 14px 0 4px; }
+  .semana .linha:last-child, .semana .grupo:last-child { border-bottom: 0; }
+  .grupo-topo { padding: 14px 0; }
+  .linha { padding: 14px 0; }
+}
+
+/* PC: painel fixo à esquerda (nome, filtros, progresso e orientações) e a escala à direita. */
+@media (min-width: 1024px) {
+  .app {
+    max-width: 1160px;
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+    padding: 40px 40px 64px;
+  }
+  .lista { grid-column: 2; }
+  .painel {
+    grid-column: 1;
+    display: block;
+    position: sticky; top: 32px;
+  }
+  .filtros { flex-wrap: wrap; margin-top: 4px; }
+  .filtro { height: 36px; }
+  .filtro-sino { width: 36px; height: 36px; }
+  .progresso { margin-top: 16px; }
+  .orientacoes { margin-top: 24px; }
+  .lista > .semana:first-child { margin-top: 0; }
+  .semana { scroll-margin-top: 32px; }
+}
+
+/* ================= Atendimentos ================= */
+textarea {
+  width: 100%; padding: 10px 14px; resize: vertical; min-height: 64px;
+  border: 1px solid var(--borda-campo); border-radius: 12px;
+  font: inherit; font-size: 16px; color: var(--texto); background: var(--fundo);
+}
+textarea:focus { border-color: var(--destaque); outline: none; box-shadow: 0 0 0 3px var(--anel); }
+input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+
+.botao-nova { width: 100%; margin-top: 12px; }
+.rodape-acoes { order: 2; display: flex; flex-wrap: wrap; gap: 8px; }
+.rodape-acoes .botao-adm { background: var(--fundo); cursor: pointer; }
+
+/* Número da ficha no lugar da data. */
+.linha .data b { font-size: 18px; }
+.linha.concluida .info .titulo { color: var(--suave); }
+.linha .info { cursor: pointer; }
+.linha .info:focus-visible { outline: 2px solid var(--destaque-texto); outline-offset: 4px; border-radius: 6px; }
+
+.etiquetas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.etiqueta {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px; font-size: 12px;
+  background: var(--neutro-fundo); color: var(--suave); border: 1px solid var(--linha);
+}
+.etiqueta.fila { background: var(--info-fundo); color: var(--info-texto); border-color: var(--info-borda); }
+.etiqueta.feito { background: var(--ok-fundo); color: var(--ok-texto); border-color: transparent; }
+.etiqueta.atual { font-weight: 500; }
+.alerta-vital { color: var(--erro); font-weight: 500; }
+
+/* Escolha dos setores na ficha: botões de marcar. */
+.setores-escolha { display: flex; flex-wrap: wrap; gap: 8px; }
+.setor-op {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 14px; border: 1px solid var(--borda-campo); border-radius: 999px;
+  font-size: 14px; cursor: pointer; user-select: none;
+}
+.setor-op input { width: 18px; height: 18px; }
+.setor-op:has(input:checked) { border-color: var(--info-borda); background: var(--info-fundo); color: var(--info-texto-forte); }
+.setor-op .ponto-ok { color: var(--ok-texto); font-size: 12px; }
+
+.secao { margin-top: 16px; border: 1px solid var(--linha); border-radius: 12px; padding: 0 14px; }
+.secao > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; font-weight: 500; cursor: pointer; }
+.secao > summary small { font-weight: 400; font-size: 12px; }
+.secao[open] > summary { margin-bottom: 4px; }
+.secao > .form-grade, .secao > .campo { padding-bottom: 14px; }
+.secao .status-linha { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 14px; }
+.secao .status-linha select { flex: 1; min-width: 0; }
+.campo-obs { margin-top: 16px; }
+.campo-obs label, .secao .campo label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--suave); }
+.valor-calc { margin: 0; height: 44px; display: flex; align-items: center; font-size: 16px; color: var(--texto-2); }
+.empurra { margin-left: auto; }
+
+/* Tablet: são muitos setores para caber ao lado da busca. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .campo-nome, .filtros, .botao-nova { grid-column: 1 / -1; }
+  .filtros { margin-top: 12px; flex-wrap: wrap; }
+  .filtro { height: 38px; }
+  .rodape-acoes { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .rodape-acoes { margin-top: 16px; }
+  .rodape-acoes .botao-adm { margin-top: 0; }
+}
+.filtro-n { display: inline-block; min-width: 18px; margin-left: 2px; padding: 0 5px; border-radius: 999px; font-size: 12px; line-height: 18px; text-align: center; background: var(--info-fundo); color: var(--info-texto); }
+.filtro[aria-pressed="true"] .filtro-n { background: var(--fundo); color: var(--texto); }

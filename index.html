@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <script src="tema.js"></script>
+  <title>Atendimentos</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Atendimentos">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <!-- Entrada com a senha da equipe -->
+  <main class="app adm" id="tela-entrar" hidden>
+    <header class="topo">
+      <div>
+        <h1>Atendimentos</h1>
+        <p class="mes">Fichas da equipe</p>
+      </div>
+      <div class="topo-acoes">
+        <button class="icone" type="button" data-alternar-tema>
+          <span class="tema-lua so-leitor">Usar o modo escuro</span><span class="tema-sol so-leitor">Usar o modo claro</span>
+          <svg class="tema-lua" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9a9 9 0 1 1-9-9z"/></svg>
+          <svg class="tema-sol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
+    </header>
+    <form class="adm-entrar" id="form-entrar">
+      <label for="senha">Senha da equipe</label>
+      <input id="senha" type="password" autocomplete="current-password" required>
+      <p id="erro-entrar" class="erro" role="alert"></p>
+      <button type="submit" class="botao-primario" id="botao-entrar">Entrar</button>
+    </form>
+  </main>
+
+  <main class="app" id="tela-app" hidden>
+    <aside class="painel">
+      <header class="topo">
+        <div>
+          <h1>Atendimentos</h1>
+          <p class="mes" id="hoje">&nbsp;</p>
+        </div>
+        <div class="topo-acoes">
+          <button class="icone" type="button" data-alternar-tema>
+            <span class="tema-lua so-leitor">Usar o modo escuro</span><span class="tema-sol so-leitor">Usar o modo claro</span>
+            <svg class="tema-lua" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9a9 9 0 1 1-9-9z"/></svg>
+            <svg class="tema-sol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button id="atualizar" class="icone" type="button" aria-label="Atualizar lista">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <p id="aviso-demo" class="aviso-demo" hidden>
+        Modo demonstração: as fichas ficam salvas só neste aparelho. Para valer para todos, coloque o endereço do script no arquivo <code>config.js</code>.
+      </p>
+
+      <div class="campo-nome">
+        <label for="busca">Buscar</label>
+        <input id="busca" type="search" autocomplete="off" placeholder="Nome, número ou telefone" enterkeyhint="search">
+      </div>
+
+      <button type="button" id="nova" class="botao-primario botao-nova">+ Nova ficha</button>
+
+      <div class="filtros" id="filtros" role="group" aria-label="Setor"></div>
+
+      <div class="progresso">
+        <div class="progresso-texto"><span id="contagem">&nbsp;</span><span id="fila"></span></div>
+        <div class="barra"><div id="barra"></div></div>
+      </div>
+
+      <details class="orientacoes">
+        <summary>Como usar</summary>
+        <ul>
+          <li><b>Entrada:</b> toque em <b>+ Nova ficha</b>, preencha nome e idade e marque os setores que a pessoa vai passar.</li>
+          <li><b>Cada setor:</b> escolha o seu setor nos botões acima. A lista mostra só quem precisa passar por ali, com a fila primeiro.</li>
+          <li>Quando terminar, toque em <b>Atender</b>. Tocou errado? Toque em <b>Atendido</b> para devolver para a fila.</li>
+          <li>Toque no nome para abrir a ficha completa: sinais vitais da triagem e anotações de cada setor.</li>
+          <li>A lista se atualiza sozinha a cada 20 segundos.</li>
+        </ul>
+      </details>
+
+      <div class="rodape-acoes">
+        <button type="button" class="botao-adm" id="baixar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Baixar planilha
+        </button>
+        <button type="button" class="botao-adm" id="sair">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>
+          Sair
+        </button>
+      </div>
+    </aside>
+
+    <div id="lista" class="lista" aria-live="polite">
+      <p class="vazio">Carregando…</p>
+    </div>
+  </main>
+
+  <dialog id="dialogo-ficha" class="dialogo" aria-labelledby="titulo-ficha">
+    <form id="form-ficha" method="dialog" novalidate>
+      <div class="dialogo-topo">
+        <h2 id="titulo-ficha">Nova ficha</h2>
+        <button type="button" class="icone" data-fechar aria-label="Fechar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="dialogo-corpo">
+        <div class="form-grade">
+          <div class="campo inteiro">
+            <label for="f-nome">Nome completo</label>
+            <input id="f-nome" name="nome" type="text" maxlength="80" autocomplete="off" required>
+          </div>
+          <div class="campo">
+            <label for="f-nascimento">Nascimento</label>
+            <input id="f-nascimento" name="nascimento" type="date">
+          </div>
+          <div class="campo">
+            <label for="f-idade">Idade</label>
+            <input id="f-idade" name="idade" type="number" inputmode="numeric" min="0" max="120">
+          </div>
+          <div class="campo">
+            <label for="f-sexo">Sexo</label>
+            <select id="f-sexo" name="sexo">
+              <option value="">—</option>
+              <option value="F">Feminino</option>
+              <option value="M">Masculino</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="f-telefone">Telefone</label>
+            <input id="f-telefone" name="telefone" type="tel" inputmode="tel" maxlength="20" placeholder="(64) 99999-9999">
+          </div>
+          <div class="campo inteiro">
+            <label for="f-bairro">Bairro / cidade</label>
+            <input id="f-bairro" name="bairro" type="text" maxlength="80">
+          </div>
+        </div>
+
+        <h3 class="subtitulo">Setores</h3>
+        <p class="dica">Marque por onde a pessoa vai passar.</p>
+        <div class="setores-escolha" id="f-setores"></div>
+
+        <details class="secao" id="secao-triagem" open>
+          <summary>Triagem</summary>
+          <div class="status-linha">
+            <label for="f-st-triagem">Situação</label>
+            <select id="f-st-triagem" data-status="triagem">
+              <option value="aguardando">Na fila</option>
+              <option value="atendido">Atendido</option>
+            </select>
+          </div>
+          <div class="form-grade">
+            <div class="campo"><label for="f-pa">Pressão (PA)</label><input id="f-pa" name="pa" type="text" inputmode="numeric" maxlength="10" placeholder="12x8"></div>
+            <div class="campo"><label for="f-fc">Batimentos (bpm)</label><input id="f-fc" name="fc" type="number" inputmode="numeric" min="0" max="300"></div>
+            <div class="campo"><label for="f-glicemia">Glicemia (mg/dL)</label><input id="f-glicemia" name="glicemia" type="number" inputmode="numeric" min="0" max="1000"></div>
+            <div class="campo"><label for="f-temperatura">Temperatura (°C)</label><input id="f-temperatura" name="temperatura" type="text" inputmode="decimal" maxlength="5" placeholder="36,5"></div>
+            <div class="campo"><label for="f-saturacao">Saturação (%)</label><input id="f-saturacao" name="saturacao" type="number" inputmode="numeric" min="0" max="100"></div>
+            <div class="campo"><label for="f-peso">Peso (kg)</label><input id="f-peso" name="peso" type="text" inputmode="decimal" maxlength="6"></div>
+            <div class="campo"><label for="f-altura">Altura (cm)</label><input id="f-altura" name="altura" type="number" inputmode="numeric" min="30" max="250"></div>
+            <div class="campo"><label>IMC</label><p class="valor-calc" id="f-imc">—</p></div>
+            <div class="campo inteiro"><label for="f-queixa">Queixa principal</label><textarea id="f-queixa" name="queixa" rows="2" maxlength="500"></textarea></div>
+          </div>
+        </details>
+
+        <div id="f-anotacoes"></div>
+
+        <div class="campo campo-obs">
+          <label for="f-observacoes">Observações gerais</label>
+          <textarea id="f-observacoes" name="observacoes" rows="2" maxlength="500"></textarea>
+        </div>
+        <p id="erro-ficha" class="erro" role="alert"></p>
+      </div>
+      <div class="dialogo-acoes">
+        <button type="submit" class="botao-primario" id="salvar-ficha">Salvar</button>
+        <button type="button" class="botao-secundario" data-fechar>Cancelar</button>
+        <button type="button" class="botao-perigo empurra" id="excluir-ficha" hidden>Excluir</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
